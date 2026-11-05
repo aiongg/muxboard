@@ -1014,7 +1014,7 @@ $('#loginCopy').addEventListener('click', async () => {
   toast('link copied');
 });
 
-$('#loginForm').addEventListener('submit', async e => {
+$('#acctLoginForm').addEventListener('submit', async e => {
   e.preventDefault();
   const input = $('#loginCode');
   const code = input.value.trim();
