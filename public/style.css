@@ -179,6 +179,49 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 /* Not the account new sessions use: its next start would be cold elsewhere. */
 .badge.acct.other { color: var(--on-amber); background: var(--amber); border-color: var(--amber); }
 
+/* Account groups: one collapsible block per account, rows nested under a
+   header. A dragged row's target group lights up. */
+.rows.grouped { gap: 14px; }
+.acct-group { display: flex; flex-direction: column; gap: 8px; border-radius: 12px; transition: background .1s ease; }
+.group-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px;
+  padding: 0 4px; text-align: left; font-size: 12px; color: var(--muted);
+}
+.group-chev { width: 12px; flex: none; color: var(--amber-soft); transition: transform .12s ease; }
+.acct-group.collapsed .group-chev { transform: rotate(-90deg); }
+.group-name { font-weight: 700; color: var(--cream); letter-spacing: .06em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-id { font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.group-tag {
+  flex: none; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--amber); border: 1px solid var(--amber-soft); border-radius: 5px; padding: 1px 5px;
+}
+.group-sum { display: flex; align-items: center; gap: 4px; flex: none; }
+.group-sum .status { width: 7px; height: 7px; margin: 0 1px 0 4px; }
+.group-count { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
+.group-rows { display: flex; flex-direction: column; gap: 8px; }
+.group-rows:empty { display: none; }
+.group-empty {
+  font-size: 12px; color: var(--muted); padding: 12px; text-align: center;
+  border: 1px dashed var(--line); border-radius: 12px;
+}
+.acct-group.collapsed .group-rows, .acct-group.collapsed .group-empty { display: none !important; }
+.rows.drag-active .acct-group.target .group-empty { border-color: var(--amber-soft); }
+.acct-group.drop {
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+  outline: 2px solid var(--amber); outline-offset: 3px;
+}
+.rows.grouped .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.row.dragging { opacity: .35; }
+.drag-ghost {
+  position: fixed; left: 0; top: 0; z-index: 20; pointer-events: none;
+  border-color: var(--amber); background: var(--panel-up);
+  box-shadow: 0 10px 28px rgb(0 0 0 / .35);
+  opacity: .95;
+}
+.move-text { font-size: 13px; line-height: 1.5; color: var(--muted); margin-bottom: 16px; }
+.move-text b { color: var(--amber); }
+.move-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
 .account-line {
   display: flex; align-items: center; gap: 8px;
   font-size: 12px; color: var(--muted); margin: 0 2px 12px;

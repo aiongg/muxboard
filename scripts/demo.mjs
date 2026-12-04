@@ -173,7 +173,7 @@ function state() {
     folders: FOLDERS,
     restore: null,
     config: CONFIG,
-    accounts: { active: activeAccount, available: true, switchable: true },
+    accounts: { active: activeAccount, available: true, switchable: true, names: ACCOUNTS.map(a => a.name) },
     claude: { version: '2.1.219', updating: false, lastUpdate: null, pending: [] },
   };
 }
@@ -236,6 +236,20 @@ createServer(async (req, res) => {
     const s = SESSIONS.find(x => x.name === decodeURIComponent(reopen[1]));
     if (s) s.account = activeAccount;
     return send(res, 200, { name: s?.name, account: activeAccount, path: 'continue', tokens: 42000, sent: false });
+  }
+  // Restart, which the list's drag between account groups also uses: another
+  // account means a new conversation, like the real server.
+  const restart = pathname.match(/^\/api\/sessions\/([^/]+)\/restart$/);
+  if (restart && req.method === 'POST') {
+    const { account } = await readJson(req);
+    const s = SESSIONS.find(x => x.name === decodeURIComponent(restart[1]));
+    if (!s) return send(res, 404, { error: 'no such session' });
+    if (s.status !== 'idle' && s.status !== 'background') return send(res, 409, { error: `session is ${s.status} — restart it when it is idle` });
+    const moved = !!account && account !== s.account;
+    if (moved) s.account = account;
+    s.status = 'idle';
+    s.ageMinutes = 0;
+    return send(res, 200, { name: s.name, account: s.account, resumed: !moved, uuid: moved ? '3f2a9c1e-demo' : null });
   }
   if (pathname.startsWith('/api/')) return send(res, 200, { ok: true, demo: true });
 
