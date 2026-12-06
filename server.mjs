@@ -6,8 +6,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createServer } from 'node:http';
 import { readFile, readdir, stat, mkdir, writeFile, rm, chmod, open as openFile } from 'node:fs/promises';
-import { readFileSync, readdirSync, readlinkSync, realpathSync, existsSync, statSync } from 'node:fs';
-import { join, resolve, extname, basename, sep } from 'node:path';
+import { readFileSync, readdirSync, readlinkSync, realpathSync, existsSync, statSync, statfsSync } from 'node:fs';
+import { join, resolve, dirname, extname, basename, sep } from 'node:path';
 import { homedir, hostname } from 'node:os';
 import { scryptSync, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 
@@ -1775,6 +1775,7 @@ const server = createServer(async (req, res) => {
           lastUpdate: update.last,
           pending: [...pendingRestart, ...restarting],
         },
+        box: boxStats(sessions),
       });
     }
 
@@ -1878,6 +1879,274 @@ const server = createServer(async (req, res) => {
   }
 });
 
+// ------------------------------------------------------- memory admission
+// build-slot asks here before it starts a build or test job, so one queue
+// covers every session on the box. Each job runs in its own systemd scope;
+// the client reports the scope's cgroup, and its peak at the end becomes the
+// estimate the next run of the same command reserves. MemAvailable already
+// counts what a running job uses, so a running job reserves only what it is
+// still expected to grow by.
+
+const CGROUP_ROOT = '/sys/fs/cgroup';
+const DEV_SLICE = join(CGROUP_ROOT, `user.slice/user-${process.getuid()}.slice`);
+const ESTIMATES_FILE = join(STATE_DIR, 'job-estimates.json');
+const GiB = 2 ** 30;
+const WAITER_TTL_MS = 15 * 1000; // a waiter polls every 3 s
+// An admitted job whose scope hasn't reported yet may be waiting for a job
+// pool token: it reserves its estimate this long, and is forgotten after a day.
+const UNSTARTED_RESERVE_MS = 90 * 1000;
+const UNSTARTED_FORGET_MS = 24 * 3600 * 1000;
+// The scope's cgroup goes as its last process exits, just before the client's
+// end report with the peak arrives; the job is kept, reserving nothing, until then.
+const ENDED_GRACE_MS = 10 * 1000;
+const PEAKS_KEPT = 5;
+const ESTIMATE_KEYS_KEPT = 500;
+const JOB_ID = /^[\w.-]{1,80}$/;
+const CGROUP_PATH = /^[\w@.:\/-]{1,400}$/;
+
+const admittedJobs = new Map(); // id → job
+const jobWaiters = new Map();   // id → job waiting for memory
+
+const gb1 = b => Math.round(b / GiB * 10) / 10;
+const positiveBytes = v => (Number.isFinite(v) && v > 0 ? Math.round(v) : null);
+
+function readSys(path) {
+  try { return readFileSync(path, 'utf8'); } catch { return null; }
+}
+// A byte count, or null for "max" and unreadable files.
+function readBytes(path) {
+  const t = readSys(path)?.trim();
+  return t && /^\d+$/.test(t) ? Number(t) : null;
+}
+function readKeyed(path, scale = 1) {
+  const text = readSys(path);
+  if (text == null) return null;
+  const out = {};
+  for (const line of text.split('\n')) {
+    const m = /^(\w+):?\s+(\d+)/.exec(line);
+    if (m) out[m[1]] = Number(m[2]) * scale;
+  }
+  return out;
+}
+
+// The dev slice's usage without the page cache: reclaim drops that first, and
+// a slice that has run builds sits near memory.high with it.
+function sliceMemory() {
+  const current = readBytes(join(DEV_SLICE, 'memory.current'));
+  const stat = readKeyed(join(DEV_SLICE, 'memory.stat'));
+  if (current == null || !stat) return null;
+  const cache = (stat.active_file || 0) + (stat.inactive_file || 0);
+  return {
+    used: current - cache, cache,
+    high: readBytes(join(DEV_SLICE, 'memory.high')),
+    max: readBytes(join(DEV_SLICE, 'memory.max')),
+    swap: readBytes(join(DEV_SLICE, 'memory.swap.current')),
+  };
+}
+
+const cgroupBytes = (cgroup, file) => readBytes(join(CGROUP_ROOT, cgroup, file));
+const jobActive = (job, now) =>
+  job.cgroup ? !job.goneAt : now - job.admittedAt < UNSTARTED_RESERVE_MS;
+
+function pruneJobs(now) {
+  for (const [id, w] of jobWaiters) if (now - w.seen > WAITER_TTL_MS) jobWaiters.delete(id);
+  for (const [id, job] of admittedJobs) {
+    if (job.cgroup && !job.goneAt && !existsSync(join(CGROUP_ROOT, job.cgroup))) job.goneAt = now;
+    const forget = job.cgroup ? job.goneAt && now - job.goneAt > ENDED_GRACE_MS : now - job.admittedAt > UNSTARTED_FORGET_MS;
+    if (forget) admittedJobs.delete(id);
+  }
+}
+
+function reservedBytes(now) {
+  let sum = 0;
+  for (const job of admittedJobs.values()) {
+    if (!jobActive(job, now)) continue;
+    sum += job.cgroup ? Math.max(0, job.estimate - (cgroupBytes(job.cgroup, 'memory.current') ?? 0)) : job.estimate;
+  }
+  return sum;
+}
+
+// Bytes a new job may use: MemAvailable and the slice's headroom under
+// memory.high, each less the reservations. Null when /proc can't be read.
+function memoryRoom(now) {
+  const available = readKeyed('/proc/meminfo', 1024)?.MemAvailable;
+  if (!available) return null;
+  const reserved = reservedBytes(now);
+  let room = available - reserved;
+  const slice = sliceMemory();
+  if (slice?.high != null) room = Math.min(room, slice.high - slice.used - reserved);
+  return Math.max(0, room);
+}
+
+// Sessions running fewest jobs first, then arrival: a session with many jobs
+// can't starve others, and only the head is admitted, so a big job isn't
+// starved by small ones passing it.
+function jobQueue(now) {
+  const running = new Map();
+  for (const job of admittedJobs.values()) {
+    if (jobActive(job, now)) running.set(job.session, (running.get(job.session) || 0) + 1);
+  }
+  return [...jobWaiters.values()].sort((a, b) =>
+    (running.get(a.session) || 0) - (running.get(b.session) || 0) || a.since - b.since);
+}
+
+function gitToplevel(dir) {
+  for (let d = dir; ; d = dirname(d)) {
+    if (existsSync(join(d, '.git'))) return d;
+    if (dirname(d) === d) return dir;
+  }
+}
+
+// The same build run again: its repo plus the command's first words, with
+// paths cut to their last part and hashes and numbers dropped, so test
+// binaries and changing arguments still match.
+function jobKey(cwd, cmd) {
+  const words = [];
+  for (const w of cmd.split(/\s+/)) {
+    if (!w || /^\w+=/.test(w)) continue;
+    const s = w.replace(/\/+$/, '').split('/').pop()
+      .replace(/(?=[0-9a-f]*\d)[0-9a-f]{8,}/gi, '').replace(/\d+/g, '').replace(/[-_.:=]+$/, '');
+    if (s) words.push(s);
+    if (words.length === 5) break;
+  }
+  return `${cwd ? gitToplevel(cwd) : '?'} ${words.join(' ')}`;
+}
+
+let jobEstimates = null;
+function loadEstimates() {
+  if (!jobEstimates) {
+    try {
+      const raw = JSON.parse(readFileSync(ESTIMATES_FILE, 'utf8'));
+      jobEstimates = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    } catch { jobEstimates = {}; }
+  }
+  return jobEstimates;
+}
+
+function estimateFor(key, need, cap) {
+  const peaks = loadEstimates()[key]?.peaks;
+  if (!Array.isArray(peaks) || !peaks.length) return need;
+  return Math.round(Math.min(cap, Math.max(GiB, Math.max(...peaks) * 1.15)));
+}
+
+let estimatesWrite = Promise.resolve();
+function recordPeak(key, peak) {
+  const all = loadEstimates();
+  const prev = Array.isArray(all[key]?.peaks) ? all[key].peaks : [];
+  all[key] = { peaks: [...prev, peak].slice(-PEAKS_KEPT), at: Date.now() };
+  const keys = Object.keys(all);
+  if (keys.length > ESTIMATE_KEYS_KEPT) {
+    keys.sort((a, b) => (all[a].at || 0) - (all[b].at || 0));
+    for (const k of keys.slice(0, keys.length - ESTIMATE_KEYS_KEPT)) delete all[k];
+  }
+  const text = JSON.stringify(all, null, 2) + '\n';
+  estimatesWrite = estimatesWrite
+    .then(async () => { await mkdir(STATE_DIR, { recursive: true }); await writeFile(ESTIMATES_FILE, text); })
+    .catch(err => console.error(`job estimates: ${err.message}`));
+}
+
+async function admitJob(body) {
+  const id = String(body.id ?? '');
+  if (!JOB_ID.test(id)) throw httpError(400, 'bad job id');
+  const known = admittedJobs.get(id);
+  if (known) return { admit: true, estimateBytes: known.estimate };
+  let w = jobWaiters.get(id);
+  if (!w) {
+    const session = TMUX_PANE.test(String(body.pane ?? '')) ? await callerSession(body.pane).catch(() => null) : null;
+    const cwd = typeof body.cwd === 'string' && body.cwd.startsWith('/') ? resolve(body.cwd) : null;
+    const cmd = String(body.cmd ?? '').slice(0, 200);
+    const cap = positiveBytes(body.capBytes) ?? Infinity;
+    const key = jobKey(cwd, cmd);
+    const now = Date.now();
+    w = { id, session, cmd, key, cap, since: now, seen: now, reason: null,
+      estimate: estimateFor(key, positiveBytes(body.needBytes) ?? 6 * GiB, cap) };
+    jobWaiters.set(id, w);
+  }
+  const now = Date.now();
+  w.seen = now;
+  pruneJobs(now);
+  const room = memoryRoom(now);
+  if (room == null) {
+    jobWaiters.delete(id);
+    throw httpError(503, 'memory stats unavailable');
+  }
+  const position = jobQueue(now).indexOf(w) + 1;
+  if (position === 1 && room >= w.estimate) {
+    jobWaiters.delete(id);
+    admittedJobs.set(id, { id, session: w.session, cmd: w.cmd, key: w.key, cap: w.cap, estimate: w.estimate,
+      admittedAt: now, startedAt: null, cgroup: null });
+    return { admit: true, estimateBytes: w.estimate };
+  }
+  w.reason = position === 1 ? 'not enough memory' : `behind ${position - 1} other job${position === 2 ? '' : 's'}`;
+  return { admit: false, reason: w.reason, position, availableBytes: Math.round(room), needBytes: w.estimate };
+}
+
+function jobStarted(body) {
+  const cgroup = String(body.cgroup ?? '').replace(/^\/+/, '');
+  if (!CGROUP_PATH.test(cgroup) || cgroup.split('/').includes('..')) throw httpError(400, 'bad cgroup');
+  const job = admittedJobs.get(String(body.id ?? ''));
+  if (job) Object.assign(job, { cgroup, startedAt: Date.now() });
+}
+
+// Also ends a wait the client gave up on.
+function jobEnded(body) {
+  const id = String(body.id ?? '');
+  jobWaiters.delete(id);
+  const job = admittedJobs.get(id);
+  if (!job) return;
+  admittedJobs.delete(id);
+  // A job killed at its cap would have used more: the cap is its least peak.
+  const peak = body.capKilled === true && Number.isFinite(job.cap) ? job.cap : positiveBytes(body.peakBytes);
+  if (peak) recordPeak(job.key, peak);
+}
+
+// Read on every /api/state poll, so it reads /proc and /sys only and spawns
+// nothing. Null when the box's memory can't be read.
+function boxStats(sessions) {
+  try {
+    const now = Date.now();
+    pruneJobs(now);
+    const mi = readKeyed('/proc/meminfo', 1024);
+    const slice = sliceMemory();
+    if (!mi?.MemTotal || !slice) return null;
+    const psi = {};
+    for (const line of (readSys('/proc/pressure/memory') || '').split('\n')) {
+      const m = /^(some|full)\b.*\bavg10=([\d.]+)/.exec(line);
+      if (m) psi[m[1]] = Number(m[2]);
+    }
+    const disk = statfsSync(HOME);
+    const sessionMem = {};
+    for (const s of sessions) {
+      const cgroup = (readSys(`/proc/${s.pid}/cgroup`) || '').split('::')[1]?.trim();
+      const mem = cgroup ? cgroupBytes(cgroup, 'memory.current') : null;
+      if (mem != null) sessionMem[s.name] = { memGB: gb1(mem), peakGB: gb1(cgroupBytes(cgroup, 'memory.peak') ?? mem) };
+    }
+    const limit = b => (b == null ? null : gb1(b));
+    return {
+      mem: {
+        availableGB: gb1(mi.MemAvailable || 0), totalGB: gb1(mi.MemTotal),
+        swapUsedGB: gb1((mi.SwapTotal || 0) - (mi.SwapFree || 0)), swapTotalGB: gb1(mi.SwapTotal || 0),
+      },
+      slice: { usedGB: gb1(slice.used), cacheGB: gb1(slice.cache), highGB: limit(slice.high),
+        maxGB: limit(slice.max), swapGB: gb1(slice.swap || 0) },
+      psi: { some10: psi.some ?? null, full10: psi.full ?? null },
+      disk: { freeGB: gb1(disk.bavail * disk.bsize), totalGB: gb1(disk.blocks * disk.bsize) },
+      jobs: [...admittedJobs.values()].filter(j => jobActive(j, now)).map(j => {
+        const mem = j.cgroup ? cgroupBytes(j.cgroup, 'memory.current') ?? 0 : 0;
+        return { id: j.id, session: j.session, cmd: j.cmd, memGB: gb1(mem),
+          peakGB: gb1(j.cgroup ? cgroupBytes(j.cgroup, 'memory.peak') ?? mem : 0),
+          capGB: Number.isFinite(j.cap) ? gb1(j.cap) : null, estimateGB: gb1(j.estimate),
+          startedAt: j.startedAt ?? j.admittedAt };
+      }),
+      waiting: jobQueue(now).map(w => ({ id: w.id, session: w.session, cmd: w.cmd, needGB: gb1(w.estimate),
+        since: w.since, reason: w.reason })),
+      sessions: sessionMem,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ---------------------------------------------------------------- control
 // The `muxboard` command (bin/muxboard.mjs) talks to a Unix socket only this
 // user can open, so it needs no password. Listing and hook events are open
@@ -1974,6 +2243,14 @@ const controlServer = createServer(async (req, res) => {
         }
       }
       return json(res, 200, { results });
+    }
+    // Admission needs no permission: a job only queues and reports itself.
+    if (req.method === 'POST' && path === '/job/admit') return json(res, 200, await admitJob(await readBody(req)));
+    if (req.method === 'POST' && (path === '/job/started' || path === '/job/end')) {
+      const body = await readBody(req);
+      if (path === '/job/started') jobStarted(body); else jobEnded(body);
+      res.writeHead(204);
+      return res.end();
     }
     // Hook events need no permission: they only report the sender's own state.
     if (req.method === 'POST' && path === '/event') {

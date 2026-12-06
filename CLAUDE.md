@@ -53,6 +53,24 @@ box between the last two `─` rules from an escaped capture, ignoring dim
 suggestion text. If either format shifts, the feature goes quiet rather than
 misfiring: a missing record or an unfound input box means no send.
 
+Memory admission: build-slot (claude-skills) asks the control socket before it
+starts a build or test job (`/job/admit`, polled every 3 s while waiting; a
+waiter unseen for 15 s is dropped), then reports the job scope's cgroup
+(`/job/started`) and its peak (`/job/end`). Jobs and waiters live in memory
+only. A job whose cgroup directory is gone stops reserving on the next check
+and is kept 10 s more for its end report, which carries the peak (the scope's
+cgroup goes just before it arrives). A restart forgets every job, which costs
+only their reservations. A job is
+admitted when MemAvailable, and the dev slice's headroom under memory.high
+(usage without file cache), each less the running jobs' remaining
+reservations (estimate minus the cgroup's memory.current), cover its estimate.
+Estimates are the max of the last five peaks per repo and normalized command
+(`jobKey()`) × 1.15, kept in `STATE_DIR/job-estimates.json`. Waiters are
+ordered by their session's running job count, then arrival, and only the head
+is admitted. `boxStats()` feeds `box` in `/api/state`; it runs on every poll,
+so it reads `/proc` and `/sys` only and spawns nothing. build-slot falls back
+to its own flock-based check whenever the socket doesn't answer within 2 s.
+
 Accounts: Claude Code keeps credentials, `sessions/` and `projects/` under
 `CLAUDE_CONFIG_DIR` (default `~/.claude`). `processConfigDir()` reads that one
 variable from `/proc/<pid>/environ` (everything else is discarded) and caches
