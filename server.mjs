@@ -20,6 +20,7 @@ const REPOS_ROOT = process.env.MUX_ROOT || process.env.DECK_ROOT || HOME;
 const CLAUDE_BIN = process.env.MUX_CLAUDE || process.env.DECK_CLAUDE || join(HOME, '.local/bin/claude');
 const STATE_DIR = join(process.env.XDG_STATE_HOME || join(HOME, '.local/state'), 'muxboard');
 const SNAPSHOT_FILE = join(STATE_DIR, 'snapshot.json');
+const PENDING_FILE = join(STATE_DIR, 'restore.json');
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(HOME, '.config'), 'muxboard');
 const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
 const AUTH_FILE = join(CONFIG_DIR, 'auth.json');
@@ -1317,6 +1318,8 @@ async function handoffTick() {
     const st = await loadHandoffState();
     const { tmuxRunning, sessions } = await listSessions();
     if (!tmuxRunning) return;
+    // The snapshot stays current with no client open: a crash can come at any time.
+    await saveSnapshot(sessions).catch(err => console.error(`snapshot: ${err.message}`));
     let dirty = false;
     for (const s of sessions) {
       try {
@@ -1496,27 +1499,75 @@ async function loadSnapshot() {
   return snapshotCache;
 }
 
+// conversation is the transcript UUID, so a restore resumes that session's own
+// conversation even when several sessions share a folder.
 async function saveSnapshot(sessions) {
   const snap = {
     bootId: bootId(),
     updatedAt: Date.now(),
-    sessions: sessions.map(s => ({ name: s.name, cwd: s.cwd, configDir: s.configDir })),
+    sessions: sessions.map(s => ({ name: s.name, cwd: s.cwd, configDir: s.configDir, conversation: conversationOf(s) ?? null })),
   };
   const prev = await loadSnapshot();
   if (JSON.stringify(prev.sessions) === JSON.stringify(snap.sessions) && prev.bootId === snap.bootId) return;
-  snapshotCache = snap;
   await mkdir(STATE_DIR, { recursive: true });
+  // The first save after a reboot replaces the previous boot's list, so that
+  // list moves to the restore offer first and stays there until each session
+  // is restored or the offer is dismissed.
+  if (prev.bootId !== snap.bootId && prev.sessions.length) {
+    const running = new Set(snap.sessions.map(s => s.name)); // restored already
+    await savePending({ savedAt: prev.updatedAt, sessions: prev.sessions.filter(s => !running.has(s.name)) });
+  }
+  snapshotCache = snap;
   await writeFile(SNAPSHOT_FILE, JSON.stringify(snap, null, 2));
 }
 
-// Restore is offered only when the box rebooted since the snapshot was taken.
-async function restoreOffer(tmuxRunning, live) {
+let pendingCache = null;
+async function loadPending() {
+  if (pendingCache) return pendingCache;
+  try { pendingCache = JSON.parse(await readFile(PENDING_FILE, 'utf8')); }
+  catch { pendingCache = { savedAt: 0, sessions: [] }; }
+  return pendingCache;
+}
+async function savePending(pending) {
+  pendingCache = pending;
+  await writeFile(PENDING_FILE, JSON.stringify(pending, null, 2));
+}
+
+// The sessions open before the last reboot: the snapshot itself until a
+// session runs in this boot, the moved-aside list after that.
+async function restoreSource() {
   const snap = await loadSnapshot();
-  if (!snap.sessions.length || snap.bootId === bootId()) return null;
+  if (snap.bootId !== bootId()) return { savedAt: snap.updatedAt, sessions: snap.sessions };
+  return loadPending();
+}
+
+async function restoreOffer(tmuxRunning, live) {
+  const src = await restoreSource();
   const liveNames = new Set(live.map(s => s.name));
-  const missing = snap.sessions.filter(s => !liveNames.has(s.name) && existsSync(s.cwd));
+  const missing = src.sessions.filter(s => !liveNames.has(s.name) && !isLoginSession(s.name) && existsSync(s.cwd));
   if (!missing.length) return null;
-  return { savedAt: snap.updatedAt, sessions: missing.map(s => ({ name: s.name, cwd: s.cwd, repo: shortPath(s.cwd) })) };
+  return { savedAt: src.savedAt, sessions: missing.map(s => ({ name: s.name, cwd: s.cwd, repo: shortPath(s.cwd) })) };
+}
+
+// Resumes the recorded conversation when its transcript is still there, else
+// the folder's latest one.
+async function restoreSessions(names) {
+  const src = await restoreSource();
+  const wanted = src.sessions.filter(s => names.includes(s.name) && !isLoginSession(s.name));
+  const made = [];
+  for (const s of wanted) {
+    const own = s.conversation && existsSync(join(projectDir(s.cwd, claudeHome(s.configDir)), `${s.conversation}.jsonl`));
+    made.push(await createSession({
+      dir: s.cwd, name: s.name, configDir: s.configDir ?? undefined,
+      resume: own ? s.conversation : undefined, cont: !own,
+    }));
+  }
+  // A restored session that is stopped later must not come back on offer.
+  const pending = await loadPending();
+  if (pending.sessions.some(s => names.includes(s.name))) {
+    await savePending({ ...pending, sessions: pending.sessions.filter(s => !names.includes(s.name)) });
+  }
+  return made;
 }
 
 // ----------------------------------------------------------------- folders
@@ -1817,13 +1868,8 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'POST' && path === '/api/restore') {
       const body = await readBody(req);
-      const snap = await loadSnapshot();
-      const wanted = snap.sessions.filter(s => body.names?.includes(s.name) && !isLoginSession(s.name));
-      const made = [];
-      for (const s of wanted) {
-        made.push(await createSession({ dir: s.cwd, name: s.name, cont: true, configDir: s.configDir ?? undefined }));
-      }
-      return json(res, 200, { restored: made });
+      const names = Array.isArray(body.names) ? body.names.map(String) : [];
+      return json(res, 200, { restored: await restoreSessions(names) });
     }
 
     notFound(res);

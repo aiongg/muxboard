@@ -95,9 +95,10 @@ simultaneously:
   keep running their old binary until restarted, so Muxboard flags stale
   sessions and can recycle each one with `--continue` (same conversation, same
   account, new version) as soon as it goes idle.
-- **Reboot restore** — the server snapshots the open session set as it polls;
-  after a reboot the app offers one-tap restore of each folder's last
-  conversation.
+- **Reboot restore** — the server snapshots the open sessions and their
+  conversations every minute; after a reboot the app offers to restore each
+  one into its own conversation, and keeps offering the rest until each is
+  restored or the offer is dismissed.
 - **Offline screen** — the shell is cached by a service worker, so with the VPN
   off the app still opens, says so, and reconnects by itself.
 
@@ -285,7 +286,8 @@ Environment overrides:
 | `XDG_CONFIG_HOME`  | `~/.config`           | Where `muxboard/config.json` lives  |
 | `XDG_STATE_HOME`   | `~/.local/state`      | Where `muxboard/` state files live   |
 
-Session state is snapshotted to `~/.local/state/muxboard/snapshot.json`.
+Session state is snapshotted to `~/.local/state/muxboard/snapshot.json`; after a
+reboot the previous boot's list moves to `restore.json` for the restore offer.
 Per-session handoff switches and sent handoffs are kept in `handoff.json`
 beside it, so a restart neither forgets a switch nor sends a handoff twice.
 
