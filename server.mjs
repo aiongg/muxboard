@@ -2023,10 +2023,13 @@ function loadEstimates() {
   return jobEstimates;
 }
 
-function estimateFor(key, need, cap) {
+// A need the session set explicitly (BUILD_SLOT_MEM_NEED) is a floor: it may
+// know this run is bigger than the ones before.
+function estimateFor(key, need, cap, explicit = false) {
   const peaks = loadEstimates()[key]?.peaks;
   if (!Array.isArray(peaks) || !peaks.length) return need;
-  return Math.round(Math.min(cap, Math.max(GiB, Math.max(...peaks) * 1.15)));
+  const learned = Math.round(Math.min(cap, Math.max(GiB, Math.max(...peaks) * 1.15)));
+  return explicit ? Math.max(learned, need) : learned;
 }
 
 let estimatesWrite = Promise.resolve();
@@ -2059,7 +2062,7 @@ async function admitJob(body) {
     const key = jobKey(cwd, cmd);
     const now = Date.now();
     w = { id, session, cmd, key, cap, since: now, seen: now, reason: null,
-      estimate: estimateFor(key, positiveBytes(body.needBytes) ?? 6 * GiB, cap) };
+      estimate: estimateFor(key, positiveBytes(body.needBytes) ?? 6 * GiB, cap, body.needExplicit === true) };
     jobWaiters.set(id, w);
   }
   const now = Date.now();
@@ -2245,6 +2248,11 @@ const controlServer = createServer(async (req, res) => {
       return json(res, 200, { results });
     }
     // Admission needs no permission: a job only queues and reports itself.
+    // box-load reads this: muxboard's queue is not in build-slot's local files.
+    if (req.method === 'GET' && path === '/box') {
+      const { sessions } = await listSessions();
+      return json(res, 200, boxStats(sessions) ?? {});
+    }
     if (req.method === 'POST' && path === '/job/admit') return json(res, 200, await admitJob(await readBody(req)));
     if (req.method === 'POST' && (path === '/job/started' || path === '/job/end')) {
       const body = await readBody(req);
