@@ -175,6 +175,9 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .badge.state-word { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
 .badge.queued { color: var(--amber); border-color: var(--amber-soft); }
 .badge.stale { color: var(--amber); border-color: var(--amber-soft); text-transform: none; }
+.badge.mem { color: var(--muted); text-transform: none; letter-spacing: .04em; }
+.badge.job { color: var(--amber); border-color: var(--amber-soft); text-transform: none; letter-spacing: .04em; }
+.badge.waiting { color: var(--on-amber); background: var(--amber); border-color: var(--amber); }
 .badge.acct { color: var(--muted); text-transform: none; letter-spacing: .04em; }
 /* Not the account new sessions use: its next start would be cold elsewhere. */
 .badge.acct.other { color: var(--on-amber); background: var(--amber); border-color: var(--amber); }
@@ -222,6 +225,30 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .move-text b { color: var(--amber); }
 .move-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
+.box { margin: 0 0 10px; }
+.box-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%;
+  font: inherit; font-size: 12px; color: var(--muted); text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; cursor: pointer;
+}
+.box-line:active { background: var(--panel-up); }
+.box-part i { font-style: normal; opacity: .7; }
+.box-part.warn { color: var(--amber); font-weight: 700; }
+.box-part.bad { color: var(--danger); font-weight: 700; }
+.box-caret { margin-left: auto; color: var(--amber-soft); }
+.box-panel {
+  margin-top: 4px; padding: 6px 10px; font-size: 12px; color: var(--muted);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+}
+.box-panel ul { list-style: none; margin: 0; padding: 0; }
+.box-panel li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.box-panel li:first-child { border-top: none; }
+.box-panel b { color: var(--amber); }
+.box-panel code { font-family: inherit; color: var(--screen-text); }
+.box-meta { display: block; margin-top: 2px; }
+.box-meta.warn { color: var(--amber); }
+.box-none { margin: 4px 0; }
 .account-line {
   display: flex; align-items: center; gap: 8px;
   font-size: 12px; color: var(--muted); margin: 0 2px 12px;

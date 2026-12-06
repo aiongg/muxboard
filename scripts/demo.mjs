@@ -148,9 +148,36 @@ const CONFIG = {
   },
 };
 
+// Invented machine load that drifts a little on every poll.
+let tick = 0;
+function box(now) {
+  tick++;
+  const wob = (base, amp) => +(base + Math.sin(tick / 3) * amp + Math.random() * amp / 2).toFixed(1);
+  const used = wob(39.2, 1.2);
+  return {
+    mem: { availableGB: wob(21, 1), totalGB: 62, swapUsedGB: 0.5, swapTotalGB: 8 },
+    slice: { usedGB: used, cacheGB: 6.4, highGB: 52, maxGB: 56, swapGB: 0.5 },
+    psi: { some10: wob(3, 1), full10: wob(0.8, 0.4) },
+    disk: { freeGB: 140, totalGB: 450 },
+    jobs: [
+      { id: 'j1', session: 'acme-api', cmd: 'cargo build --release', memGB: wob(3.2, 0.4), peakGB: 3.9, capGB: 12, estimateGB: 4, startedAt: now - 4 * 60_000 },
+      { id: 'j2', session: 'docs-site', cmd: 'pnpm build', memGB: wob(1.4, 0.2), peakGB: 1.8, capGB: 6, estimateGB: 2, startedAt: now - 90_000 },
+    ],
+    waiting: [
+      { id: 'j3', session: 'toy-compiler', cmd: 'gradle assembleRelease', needGB: 10, since: now - 3 * 60_000, reason: 'needs 10G, 8.1G available' },
+    ],
+    sessions: {
+      'acme-api': { memGB: wob(6.8, 0.5), peakGB: 7.4 },
+      'docs-site': { memGB: wob(2.3, 0.3), peakGB: 2.6 },
+      'toy-compiler': { memGB: 0.6, peakGB: 0.9 },
+    },
+  };
+}
+
 function state() {
   const now = Date.now();
   return {
+    box: box(now),
     host: 'workshop',
     now,
     tmuxRunning: true,
