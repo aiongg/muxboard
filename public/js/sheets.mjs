@@ -9,7 +9,6 @@ import { $, esc } from './util.mjs';
 export const backdrop = $('#backdrop');
 const newSheet = $('#newSheet');
 const sendSheet = $('#sendSheet');
-export const settingsSheet = $('#settingsSheet');
 
 let sendTargetName = null;
 
@@ -52,7 +51,6 @@ export function closeSheets() {
   backdrop.hidden = true;
   newSheet.hidden = true;
   sendSheet.hidden = true;
-  settingsSheet.hidden = true;
   moveSheet.hidden = true;
 }
 backdrop.addEventListener('click', closeSheets);
@@ -62,7 +60,7 @@ backdrop.addEventListener('click', closeSheets);
 // with preventDefault before the browser starts a scroll); anything else is
 // the browser's. State resets on every touchstart so a cancelled or scrolled
 // gesture can never leak into the next one.
-for (const sheet of [newSheet, sendSheet, settingsSheet, moveSheet]) {
+for (const sheet of [newSheet, sendSheet, moveSheet]) {
   let startY = 0, delta = 0, mode = null; // null = undecided, 'drag' | 'scroll'
   let lastY = 0, lastT = 0, vel = 0;
 

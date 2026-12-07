@@ -1,0 +1,165 @@
+/* The frame: the nav (a drawer on a phone, a side column on a desktop), the
+   app bar, and the page column. Colors come only from the tokens in style.css. */
+
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.ic {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.ic.sm { width: 16px; height: 16px; }
+
+.frame { display: grid; grid-template-columns: minmax(0, 1fr); height: 100dvh; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.page { flex: 1; min-height: 0; }
+
+/* ------------------------------------------------------------------ app bar */
+
+.appbar { justify-content: flex-start; gap: 10px; }
+.page-title {
+  flex: 1; min-width: 0;
+  font-size: 17px; font-weight: 600; letter-spacing: .01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.iconbtn .upd { width: 18px; height: 18px; stroke-width: 2.4; }
+
+/* ---------------------------------------------------------------------- nav */
+
+.nav {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--panel); border-right: 1px solid var(--line);
+}
+/* Same height as the app bar beside it, so the two bottom borders line up. */
+.nav-head {
+  flex: none; display: flex; align-items: center; gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 14px) 12px 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.nav-head .wordmark { flex: 1; min-width: 0; text-decoration: none; }
+.nav-toggle .when-shut { display: none; }
+
+.nav-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 0 calc(env(safe-area-inset-bottom) + 16px);
+}
+.nav-grp {
+  font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); padding: 10px 20px 6px;
+}
+.finder-soon {
+  display: flex; align-items: center; gap: 10px;
+  margin: 0 12px; padding: 10px 12px;
+  border: 1px dashed var(--line); border-radius: 10px;
+  font-size: 13px; line-height: 1.4; color: var(--muted);
+}
+.nav-div { height: 1px; background: var(--line); margin: 10px 14px; }
+
+.navi {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  min-height: 42px; padding: 0 12px; margin: 2px 8px;
+  border-radius: 10px;
+  font-size: 15px; color: var(--cream); text-decoration: none;
+  transition: background .1s ease;
+}
+.navi .ic { color: var(--muted); }
+.navi:active { background: var(--panel-up); }
+@media (hover: hover) { .navi:hover { background: var(--panel-up); } }
+.navi.on { background: color-mix(in srgb, var(--amber) 14%, var(--panel)); color: var(--amber); font-weight: 600; }
+.navi.on .ic { color: var(--amber); }
+.navi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navi-n { flex: none; font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.navi-n.warn { color: var(--amber); font-weight: 700; }
+.navi-n.bad { color: var(--danger); font-weight: 700; }
+/* A session needs you: a red dot beside the count, or on the icon when collapsed. */
+.navi-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+
+.scrim { position: fixed; inset: 0; z-index: 11; background: rgba(0, 0, 0, .55); }
+
+/* Phone: the nav is a drawer behind the menu button. The session screen keeps
+   its own header with the back button, so the app bar steps aside there. */
+@media (max-width: 879px) {
+  .nav {
+    position: fixed; z-index: 12; top: 0; bottom: 0; left: 0;
+    width: min(308px, 86vw);
+    padding-left: env(safe-area-inset-left);
+    box-shadow: 8px 0 28px rgb(0 0 0 / .35);
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform .2s ease, visibility 0s linear .2s;
+  }
+  .frame[data-drawer="open"] .nav { transform: none; visibility: visible; transition: transform .2s ease; }
+  .frame[data-page="live"][data-view="detail"] .appbar { display: none; }
+}
+
+/* Desktop: the nav is a column, collapsed to icons or expanded with labels. */
+@media (min-width: 880px) {
+  .frame { grid-template-columns: auto minmax(0, 1fr); }
+  .nav { width: 248px; }
+  .menubtn, .scrim { display: none !important; }
+
+  .frame[data-nav="collapsed"] .nav { width: 64px; }
+  .frame[data-nav="collapsed"] .nav-head { justify-content: center; padding-left: 0; padding-right: 0; }
+  .frame[data-nav="collapsed"] .nav-head .wordmark,
+  .frame[data-nav="collapsed"] .finder,
+  .frame[data-nav="collapsed"] .navi-label,
+  .frame[data-nav="collapsed"] .navi-n { display: none; }
+  .frame[data-nav="collapsed"] .nav-toggle .when-open { display: none; }
+  .frame[data-nav="collapsed"] .nav-toggle .when-shut { display: block; }
+  .frame[data-nav="collapsed"] .nav-div { display: none; }
+  .frame[data-nav="collapsed"] .nav-scroll { padding-top: 10px; }
+  .frame[data-nav="collapsed"] .navi { justify-content: center; width: 44px; padding: 0; margin: 4px auto; }
+  .frame[data-nav="collapsed"] .navi-dot { position: absolute; top: 7px; right: 7px; box-shadow: 0 0 0 2px var(--panel); }
+}
+
+/* ---------------------------------------------------- pages beside the list */
+
+.doc-page { overflow-y: auto; overscroll-behavior: contain; }
+.doc {
+  display: flex; flex-direction: column; gap: 14px;
+  max-width: 760px; margin: 0 auto;
+  padding: 14px 14px calc(env(safe-area-inset-bottom) + 24px);
+}
+@media (min-width: 880px) { .doc { padding: 24px 28px 40px; gap: 18px; } }
+
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 6px 16px 16px;
+}
+.card-title {
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted); padding: 10px 0 6px;
+}
+.card-title .n { margin-left: auto; font-family: var(--mono); letter-spacing: 0; font-weight: 400; }
+.card .setrow:last-child, .card .acctrow:last-child { border-bottom: none; }
+.doc .segments { margin-bottom: 0; }
+.doc .shell-version { margin-top: 0; }
+
+/* Box page */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tile {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; min-width: 0;
+}
+.tile dt { font-size: 12px; color: var(--muted); }
+.tile dd { margin-top: 4px; font: 700 22px var(--mono); color: var(--cream); font-variant-numeric: tabular-nums; }
+.tile dd i { font-style: normal; font-weight: 400; font-size: 14px; color: var(--muted); }
+.tile.warn dd { color: var(--amber); }
+.tile.bad dd { color: var(--danger); }
+.tile-sub { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+
+.box-list { list-style: none; }
+.box-list li {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 0; border-top: 1px solid var(--line);
+  font-size: 13px; overflow-wrap: anywhere;
+}
+.box-list li:first-child { border-top: none; }
+.box-list b { font-family: var(--mono); color: var(--amber); }
+.box-list code { font-family: var(--mono); font-size: 12px; color: var(--screen-text); }
+.box-meta { font-size: 12px; color: var(--muted); }
+.box-meta.warn { color: var(--amber); }
+.box-none { font-size: 13px; color: var(--muted); padding: 6px 0 2px; }
+.mem-row { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.card-title + .mem-row { border-top: none; }
+.mem-row .r-name { flex: 1; min-width: 0; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-row .r-gb { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }

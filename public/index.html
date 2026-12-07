@@ -14,115 +14,262 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/css/shell.css">
 </head>
 <body>
 
-  <div id="app" class="shell" data-view="list">
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4.5h-4.5"/></symbol>
+  </svg>
 
-    <aside class="pane list-pane">
-      <header class="top">
-        <div class="wordmark">
+  <div id="app" class="frame" data-page="live" data-view="list" data-nav="expanded" data-drawer="closed">
+
+    <nav id="nav" class="nav" aria-label="Muxboard">
+      <div class="nav-head">
+        <a class="wordmark" href="#/live" data-nav="live">
           <img class="mark" src="/icons/icon.svg" alt="">
           <span>mux<b>board</b></span>
+        </a>
+        <button id="navToggle" class="iconbtn nav-toggle" aria-label="Collapse the menu">
+          <svg class="ic sm when-open"><use href="#i-collapse"/></svg>
+          <svg class="ic sm when-shut"><use href="#i-expand"/></svg>
+        </button>
+      </div>
+      <div class="nav-scroll">
+        <div class="finder" id="finder">
+          <p class="nav-grp">Projects</p>
+          <p class="finder-soon"><svg class="ic sm"><use href="#i-folder"/></svg>Pinned and recent projects show here.</p>
         </div>
+        <div class="nav-div" role="separator"></div>
+        <a class="navi" href="#/live" data-nav="live" title="Live sessions">
+          <svg class="ic"><use href="#i-term"/></svg><span class="navi-label">Live sessions</span>
+          <span class="navi-dot" id="navLiveDot" hidden></span><span class="navi-n" id="navLiveN"></span>
+        </a>
+        <a class="navi" href="#/accounts" data-nav="accounts" id="navAccounts" title="Accounts" hidden>
+          <svg class="ic"><use href="#i-user"/></svg><span class="navi-label">Accounts</span>
+        </a>
+        <a class="navi" href="#/box" data-nav="box" id="navBox" title="Box">
+          <svg class="ic"><use href="#i-box"/></svg><span class="navi-label">Box</span><span class="navi-n" id="navBoxN"></span>
+        </a>
+        <a class="navi" href="#/settings" data-nav="settings" title="Settings">
+          <svg class="ic"><use href="#i-gear"/></svg><span class="navi-label">Settings</span>
+        </a>
+      </div>
+    </nav>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <main class="main">
+      <header class="top appbar">
+        <button id="menuBtn" class="iconbtn menubtn" aria-label="Menu" aria-controls="nav" aria-expanded="false">
+          <svg class="ic"><use href="#i-menu"/></svg>
+        </button>
+        <h1 class="page-title" id="pageTitle">Live sessions</h1>
         <div class="top-right">
           <button id="updateBtn" class="iconbtn" aria-label="Update Claude Code">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4.5h-4.5"/>
-            </svg>
+            <svg class="ic upd"><use href="#i-refresh"/></svg>
           </button>
-          <button class="hostchip" id="settingsBtn" aria-label="Settings">
+          <a class="hostchip" id="hostChip" href="#/settings" title="Settings">
             <span class="dot" id="connDot" aria-hidden="true"></span>
             <span id="hostName">connecting…</span>
-            <svg class="hostchip-cog" width="12" height="12" viewBox="0 0 24 24" fill="none"
-                 stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true">
-              <line x1="3" y1="8" x2="21" y2="8"/>
-              <line x1="3" y1="16" x2="21" y2="16"/>
-              <circle cx="9" cy="8" r="2.6" fill="var(--panel)"/>
-              <circle cx="15" cy="16" r="2.6" fill="var(--panel)"/>
-            </svg>
-          </button>
+          </a>
         </div>
       </header>
 
-      <div class="pane-scroll" id="listScroll">
-        <section id="updateBanner" class="restore" hidden></section>
-        <section id="restoreBanner" class="restore" hidden></section>
-        <section id="box" class="box" hidden>
-          <button id="boxLine" class="box-line" type="button" aria-expanded="false"></button>
-          <div id="boxPanel" class="box-panel" hidden></div>
-        </section>
-        <p id="accountLine" class="account-line" hidden></p>
-        <nav id="rows" class="rows" aria-label="Sessions"></nav>
-        <section id="empty" class="empty" hidden>
-          <p class="empty-glyph">❯ _</p>
-          <p>No sessions running.</p>
-          <p class="empty-sub">Start one below — it appears in the Claude app within seconds.</p>
-        </section>
-      </div>
-
-      <div class="bottombar">
-        <button id="newBtn" class="cta">+ new session</button>
-      </div>
-    </aside>
-
-    <section class="pane detail-pane" aria-label="Session">
-      <div class="detail-empty" id="detailEmpty">
-        <p class="empty-glyph">❯ _</p>
-        <p>Pick a session to see its screen.</p>
-      </div>
-
-      <div class="detail-body" id="detailBody" hidden>
-        <header class="top detail-top">
-          <button id="backBtn" class="iconbtn" aria-label="Back to sessions">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                 stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7"/>
-            </svg>
-          </button>
-          <span class="status" id="dStatus"></span>
-          <h1 id="dName" class="detail-name"></h1>
-          <span class="age" id="dAge"></span>
-        </header>
-        <div class="meta detail-meta">
-          <span class="meta-items" id="dMeta"></span>
-          <button class="btn mini" id="restartBtn"
-                  title="Relaunch this session: in its own account it resumes the conversation, in another it starts a new one">restart</button>
-          <select class="mini-select" id="restartAcct" hidden aria-label="Account to restart in"></select>
-          <span class="badge sent" id="dHandoffSent" hidden></span>
-          <label class="toggle mini" title="Send the handoff command once while a big idle session's cache is still warm">
-            <input type="checkbox" id="dHandoff">
-            <span class="toggle-track" aria-hidden="true"></span>
-            <span>auto handoff</span>
-          </label>
-          <label class="toggle mini" title="Let Claude in this session create and restart other sessions with the muxboard command">
-            <input type="checkbox" id="dControl">
-            <span class="toggle-track" aria-hidden="true"></span>
-            <span>may manage sessions</span>
-          </label>
-        </div>
-        <div class="screen" id="dScreen" role="log" aria-label="Terminal screen" tabindex="0"
-             title="Click to focus — arrow keys, enter and esc then go to the session"><div class="screen-text" id="dScreenText"></div></div>
-        <div class="detail-bar">
-          <div class="keypad" id="keypad" aria-label="Keys">
-            <button class="key" data-key="left" aria-label="Left arrow">←</button>
-            <button class="key" data-key="up" aria-label="Up arrow">↑</button>
-            <button class="key" data-key="down" aria-label="Down arrow">↓</button>
-            <button class="key" data-key="right" aria-label="Right arrow">→</button>
-            <button class="key" data-key="tab" aria-label="Tab">⇥</button>
-            <button class="key" data-key="btab" aria-label="Shift tab">⇧⇥</button>
-            <button class="key" data-key="escape" aria-label="Escape">esc</button>
-            <button class="key" data-key="enter" aria-label="Enter">↵</button>
+      <section class="page live-page" data-page="live" aria-label="Live sessions">
+        <div class="pane list-pane">
+          <div class="pane-scroll" id="listScroll">
+            <section id="updateBanner" class="restore" hidden></section>
+            <section id="restoreBanner" class="restore" hidden></section>
+            <a id="boxLine" class="box-line" href="#/box" hidden></a>
+            <p id="accountLine" class="account-line" hidden></p>
+            <nav id="rows" class="rows" aria-label="Sessions"></nav>
+            <section id="empty" class="empty" hidden>
+              <p class="empty-glyph">❯ _</p>
+              <p>No sessions running.</p>
+              <p class="empty-sub">Start one below — it appears in the Claude app within seconds.</p>
+            </section>
           </div>
-          <div class="actions">
-            <button class="btn" id="sendBtn">send</button>
-            <button class="btn" id="freshBtn">fresh</button>
-            <button class="btn danger" id="stopBtn">stop</button>
+
+          <div class="bottombar">
+            <button id="newBtn" class="cta">+ new session</button>
           </div>
         </div>
-      </div>
-    </section>
+
+        <section class="pane detail-pane" aria-label="Session">
+          <div class="detail-empty" id="detailEmpty">
+            <p class="empty-glyph">❯ _</p>
+            <p>Pick a session to see its screen.</p>
+          </div>
+
+          <div class="detail-body" id="detailBody" hidden>
+            <header class="top detail-top">
+              <button id="backBtn" class="iconbtn" aria-label="Back to sessions">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 5l-7 7 7 7"/>
+                </svg>
+              </button>
+              <span class="status" id="dStatus"></span>
+              <h1 id="dName" class="detail-name"></h1>
+              <span class="age" id="dAge"></span>
+            </header>
+            <div class="meta detail-meta">
+              <span class="meta-items" id="dMeta"></span>
+              <button class="btn mini" id="restartBtn"
+                      title="Relaunch this session: in its own account it resumes the conversation, in another it starts a new one">restart</button>
+              <select class="mini-select" id="restartAcct" hidden aria-label="Account to restart in"></select>
+              <span class="badge sent" id="dHandoffSent" hidden></span>
+              <label class="toggle mini" title="Send the handoff command once while a big idle session's cache is still warm">
+                <input type="checkbox" id="dHandoff">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>auto handoff</span>
+              </label>
+              <label class="toggle mini" title="Let Claude in this session create and restart other sessions with the muxboard command">
+                <input type="checkbox" id="dControl">
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span>may manage sessions</span>
+              </label>
+            </div>
+            <div class="screen" id="dScreen" role="log" aria-label="Terminal screen" tabindex="0"
+                 title="Click to focus — arrow keys, enter and esc then go to the session"><div class="screen-text" id="dScreenText"></div></div>
+            <div class="detail-bar">
+              <div class="keypad" id="keypad" aria-label="Keys">
+                <button class="key" data-key="left" aria-label="Left arrow">←</button>
+                <button class="key" data-key="up" aria-label="Up arrow">↑</button>
+                <button class="key" data-key="down" aria-label="Down arrow">↓</button>
+                <button class="key" data-key="right" aria-label="Right arrow">→</button>
+                <button class="key" data-key="tab" aria-label="Tab">⇥</button>
+                <button class="key" data-key="btab" aria-label="Shift tab">⇧⇥</button>
+                <button class="key" data-key="escape" aria-label="Escape">esc</button>
+                <button class="key" data-key="enter" aria-label="Enter">↵</button>
+              </div>
+              <div class="actions">
+                <button class="btn" id="sendBtn">send</button>
+                <button class="btn" id="freshBtn">fresh</button>
+                <button class="btn danger" id="stopBtn">stop</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section class="page doc-page" data-page="accounts" aria-label="Accounts" hidden>
+        <div class="doc">
+          <div class="card">
+            <div id="accountList" class="setlist"></div>
+            <div class="loginbox" id="loginBox" hidden>
+              <h3 id="loginTitle">Log in</h3>
+              <p class="set-hint">Open the link, sign in, then paste the code it shows.</p>
+              <a class="login-url" id="loginUrl" target="_blank" rel="noopener noreferrer"><b>open sign-in page ↗</b><span id="loginUrlText"></span></a>
+              <form class="addrow" id="acctLoginForm">
+                <input id="loginCode" placeholder="paste the code" autocomplete="off" autocapitalize="off"
+                       spellcheck="false" enterkeyhint="done" maxlength="512" aria-label="Sign-in code">
+                <button type="button" class="btn small" id="loginPaste" hidden>paste</button>
+                <button type="submit" class="btn small">submit</button>
+              </form>
+              <div class="restore-actions">
+                <button type="button" class="btn small" id="loginCopy">copy link</button>
+                <button type="button" class="btn small danger" id="loginCancel">cancel</button>
+              </div>
+            </div>
+            <form class="addrow" id="accountAddForm" hidden>
+              <input id="accountAddInput" placeholder="new account name" autocomplete="off" autocapitalize="off"
+                     spellcheck="false" enterkeyhint="done" maxlength="40" aria-label="New account name">
+              <button type="submit" class="btn small">add account</button>
+            </form>
+            <p class="set-hint">New sessions start in the marked account. Running sessions stay where they
+              are; each one's detail view can restart it in another account. Tap a label to rename it.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="page doc-page" data-page="box" aria-label="Box" hidden>
+        <div class="doc" id="boxPage"></div>
+      </section>
+
+      <section class="page doc-page" data-page="settings" id="pageSettings" aria-label="Settings" hidden>
+        <div class="doc">
+          <div class="segments" id="segments" role="tablist" aria-label="Settings sections">
+            <button class="seg on" data-tab="folders" role="tab" aria-selected="true">folders</button>
+            <button class="seg" data-tab="shortcuts" role="tab" aria-selected="false">shortcuts</button>
+            <button class="seg" data-tab="handoff" role="tab" aria-selected="false">handoff</button>
+            <button class="seg" data-tab="security" role="tab" aria-selected="false">security</button>
+          </div>
+          <div class="card">
+            <div class="panel" data-panel="folders" role="tabpanel">
+              <div id="rootList" class="setlist"></div>
+              <form class="addrow" id="rootForm">
+                <input id="rootInput" placeholder="~/another/folder" autocomplete="off" spellcheck="false" enterkeyhint="done">
+                <button type="submit" class="btn small">add</button>
+              </form>
+              <p class="set-hint">Subfolders of these appear when you start a session.</p>
+            </div>
+
+            <div class="panel" data-panel="shortcuts" role="tabpanel" hidden>
+              <div id="shortcutList" class="setlist"></div>
+              <form class="addrow wrap" id="shortcutForm">
+                <input id="scLabel" placeholder="label" autocomplete="off" spellcheck="false" maxlength="24">
+                <input id="scSend" placeholder="/command, text, @enter, @up…" autocomplete="off" spellcheck="false" enterkeyhint="done">
+                <button type="submit" class="btn small">add</button>
+              </form>
+              <p class="set-hint">For a keypress use <code>@enter</code>, <code>@esc</code>, <code>@up</code>,
+                <code>@down</code>, <code>@left</code>, <code>@right</code>, <code>@tab</code>,
+                <code>@shift-tab</code> or <code>@backspace</code>.</p>
+            </div>
+
+            <div class="panel" data-panel="handoff" role="tabpanel" hidden>
+              <form class="whform" id="whForm">
+                <label class="toggle">
+                  <input type="checkbox" id="whEnabled">
+                  <span class="toggle-track" aria-hidden="true"></span>
+                  <span>On for sessions by default</span>
+                </label>
+                <label class="field"><span>idle minutes</span>
+                  <input id="whIdle" type="number" inputmode="numeric" min="1" max="55" step="1" required></label>
+                <label class="field"><span>min context tokens</span>
+                  <input id="whTokens" type="number" inputmode="numeric" min="0" max="10000000" step="1000" required></label>
+                <label class="field"><span>command</span>
+                  <input id="whCommand" autocomplete="off" spellcheck="false" maxlength="200" required></label>
+                <button type="submit" class="btn">save</button>
+              </form>
+              <p class="set-hint">A session idle this long, with at least this much context, gets the command
+                typed in once — while its one-hour prompt cache is still warm. Each session's detail view
+                has its own switch.</p>
+            </div>
+
+            <div class="panel" data-panel="security" role="tabpanel" hidden>
+              <p class="set-hint" id="pwState"></p>
+              <form class="pwform" id="pwForm">
+                <div class="pwfield" id="pwCurrentField" hidden>
+                  <input id="pwCurrent" type="password" placeholder="current password"
+                         autocomplete="current-password" aria-label="Current password">
+                  <button type="button" class="reveal" data-reveal="pwCurrent">show</button>
+                </div>
+                <div class="pwfield">
+                  <input id="pwNew" type="password" placeholder="new password"
+                         autocomplete="new-password" aria-label="New password">
+                  <button type="button" class="reveal" data-reveal="pwNew">show</button>
+                </div>
+                <button type="submit" class="btn" id="pwSubmit">set password</button>
+                <div class="pwactions">
+                  <button type="button" class="btn small danger" id="pwRemove" hidden>remove password</button>
+                  <button type="button" class="btn small" id="logoutBtn" hidden>log out</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          <p class="shell-version">shell <span id="shellVersion">…</span><br><span id="diag"></span></p>
+        </div>
+      </section>
+    </main>
 
   </div>
 
@@ -159,108 +306,6 @@
       <button class="btn small" id="moveCancel">cancel</button>
       <button class="btn small armed" id="moveGo">move</button>
     </div>
-  </section>
-
-  <section id="settingsSheet" class="sheet" role="dialog" aria-label="Settings" hidden>
-    <div class="sheet-grip" aria-hidden="true"></div>
-    <h2 class="sheet-title">Settings</h2>
-
-    <div class="segments" id="segments" role="tablist" aria-label="Settings sections">
-      <button class="seg on" data-tab="folders" role="tab" aria-selected="true">folders</button>
-      <button class="seg" data-tab="shortcuts" role="tab" aria-selected="false">shortcuts</button>
-      <button class="seg" data-tab="handoff" role="tab" aria-selected="false">handoff</button>
-      <button class="seg" data-tab="accounts" role="tab" aria-selected="false" hidden>accounts</button>
-      <button class="seg" data-tab="security" role="tab" aria-selected="false">security</button>
-    </div>
-
-    <div class="panel" data-panel="folders" role="tabpanel">
-      <div id="rootList" class="setlist"></div>
-      <form class="addrow" id="rootForm">
-        <input id="rootInput" placeholder="~/another/folder" autocomplete="off" spellcheck="false" enterkeyhint="done">
-        <button type="submit" class="btn small">add</button>
-      </form>
-      <p class="set-hint">Subfolders of these appear when you start a session.</p>
-    </div>
-
-    <div class="panel" data-panel="shortcuts" role="tabpanel" hidden>
-      <div id="shortcutList" class="setlist"></div>
-      <form class="addrow wrap" id="shortcutForm">
-        <input id="scLabel" placeholder="label" autocomplete="off" spellcheck="false" maxlength="24">
-        <input id="scSend" placeholder="/command, text, @enter, @up…" autocomplete="off" spellcheck="false" enterkeyhint="done">
-        <button type="submit" class="btn small">add</button>
-      </form>
-      <p class="set-hint">For a keypress use <code>@enter</code>, <code>@esc</code>, <code>@up</code>,
-        <code>@down</code>, <code>@left</code>, <code>@right</code>, <code>@tab</code>,
-        <code>@shift-tab</code> or <code>@backspace</code>.</p>
-    </div>
-
-    <div class="panel" data-panel="handoff" role="tabpanel" hidden>
-      <form class="whform" id="whForm">
-        <label class="toggle">
-          <input type="checkbox" id="whEnabled">
-          <span class="toggle-track" aria-hidden="true"></span>
-          <span>On for sessions by default</span>
-        </label>
-        <label class="field"><span>idle minutes</span>
-          <input id="whIdle" type="number" inputmode="numeric" min="1" max="55" step="1" required></label>
-        <label class="field"><span>min context tokens</span>
-          <input id="whTokens" type="number" inputmode="numeric" min="0" max="10000000" step="1000" required></label>
-        <label class="field"><span>command</span>
-          <input id="whCommand" autocomplete="off" spellcheck="false" maxlength="200" required></label>
-        <button type="submit" class="btn">save</button>
-      </form>
-      <p class="set-hint">A session idle this long, with at least this much context, gets the command
-        typed in once — while its one-hour prompt cache is still warm. Each session's detail view
-        has its own switch.</p>
-    </div>
-
-    <div class="panel" data-panel="accounts" role="tabpanel" hidden>
-      <div id="accountList" class="setlist"></div>
-      <div class="loginbox" id="loginBox" hidden>
-        <h3 id="loginTitle">Log in</h3>
-        <p class="set-hint">Open the link, sign in, then paste the code it shows.</p>
-        <a class="login-url" id="loginUrl" target="_blank" rel="noopener noreferrer"><b>open sign-in page ↗</b><span id="loginUrlText"></span></a>
-        <form class="addrow" id="acctLoginForm">
-          <input id="loginCode" placeholder="paste the code" autocomplete="off" autocapitalize="off"
-                 spellcheck="false" enterkeyhint="done" maxlength="512" aria-label="Sign-in code">
-          <button type="button" class="btn small" id="loginPaste" hidden>paste</button>
-          <button type="submit" class="btn small">submit</button>
-        </form>
-        <div class="restore-actions">
-          <button type="button" class="btn small" id="loginCopy">copy link</button>
-          <button type="button" class="btn small danger" id="loginCancel">cancel</button>
-        </div>
-      </div>
-      <form class="addrow" id="accountAddForm" hidden>
-        <input id="accountAddInput" placeholder="new account name" autocomplete="off" autocapitalize="off"
-               spellcheck="false" enterkeyhint="done" maxlength="40" aria-label="New account name">
-        <button type="submit" class="btn small">add account</button>
-      </form>
-      <p class="set-hint">New sessions start in the marked account. Running sessions stay where they
-        are; each one's detail view can restart it in another account. Tap a label to rename it.</p>
-    </div>
-
-    <div class="panel" data-panel="security" role="tabpanel" hidden>
-      <p class="set-hint" id="pwState"></p>
-      <form class="pwform" id="pwForm">
-        <div class="pwfield" id="pwCurrentField" hidden>
-          <input id="pwCurrent" type="password" placeholder="current password"
-                 autocomplete="current-password" aria-label="Current password">
-          <button type="button" class="reveal" data-reveal="pwCurrent">show</button>
-        </div>
-        <div class="pwfield">
-          <input id="pwNew" type="password" placeholder="new password"
-                 autocomplete="new-password" aria-label="New password">
-          <button type="button" class="reveal" data-reveal="pwNew">show</button>
-        </div>
-        <button type="submit" class="btn" id="pwSubmit">set password</button>
-        <div class="pwactions">
-          <button type="button" class="btn small danger" id="pwRemove" hidden>remove password</button>
-          <button type="button" class="btn small" id="logoutBtn" hidden>log out</button>
-        </div>
-      </form>
-    </div>
-    <p class="shell-version">shell <span id="shellVersion">…</span><br><span id="diag"></span></p>
   </section>
 
   <div id="login" class="offline" hidden>

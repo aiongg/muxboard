@@ -1,4 +1,5 @@
-/* Muxboard — amber phosphor on warm ink. All-mono, executed precisely. */
+/* Muxboard — amber phosphor on warm ink. Prose in the system sans; terminal
+   text, names, paths, numbers and controls in mono. */
 
 @font-face { font-family: 'JBMono'; src: url('/fonts/jbmono-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'JBMono'; src: url('/fonts/jbmono-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
@@ -22,6 +23,7 @@
   --screen-border: #241d10;
   --radius: 14px;
   --mono: 'JBMono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'DejaVu Sans', sans-serif;
 }
 
 /* Light theme: warm paper — but the peek screens stay dark terminals. */
@@ -46,13 +48,19 @@
 
 html { background: var(--ink); }
 body {
-  font-family: var(--mono);
+  font-family: var(--sans);
   background: var(--ink);
   color: var(--cream);
   height: 100dvh; overflow: hidden;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
 }
+
+/* Screens, peeks, names, paths and numbers stay monospace, and so do the
+   uppercase controls; everything else reads in --sans. */
+.wordmark, .hostchip, .row-name, .row-sub, .row-last, .badge, .group-head, .detail-name, .meta,
+.age, .key, .btn, .cta, .seg, .chip, .folder, .setrow, .box-line, .restore h3, .restore-row,
+.sheet-title, .loginbox h3, .acct-meta, .empty-glyph, .shell-version, .offline-status { font-family: var(--mono); }
 
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 4px; }
@@ -82,18 +90,15 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .iconbtn.busy svg { animation: spin 1.1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* The host chip doubles as the way into settings — hence the cog hint and a
-   full-size touch target. */
+/* The host chip shows the connection and links to settings. */
 .hostchip {
   display: flex; align-items: center; gap: 8px;
   min-height: 40px; padding: 0 12px;
   font-size: 12px; color: var(--muted);
   border: 1px solid var(--line); border-radius: 999px;
-  background: var(--panel);
+  background: var(--panel); text-decoration: none;
 }
 .hostchip:active { background: var(--panel-up); color: var(--cream); }
-.hostchip:active .hostchip-cog { color: var(--amber); }
-.hostchip-cog { flex: none; color: var(--amber-soft); margin-left: 2px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.on { background: var(--ok); box-shadow: 0 0 6px color-mix(in srgb, var(--ok) 60%, transparent); }
 .dot.off { background: var(--danger); }
@@ -102,10 +107,10 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
 /* List of sessions on the left, the chosen one on the right. On a phone the
    two are pages: the list, then the session, with back to return. */
-.shell { display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); height: 100dvh; }
+.live-page { display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
 .pane { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.shell[data-view="list"] .detail-pane { display: none; }
-.shell[data-view="detail"] .list-pane { display: none; }
+.frame[data-view="list"] .detail-pane { display: none; }
+.frame[data-view="detail"] .list-pane { display: none; }
 
 .pane-scroll {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
@@ -113,8 +118,8 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 }
 
 @media (min-width: 880px) {
-  .shell { grid-template-columns: clamp(300px, 34vw, 400px) 1fr; }
-  .shell[data-view] .list-pane, .shell[data-view] .detail-pane { display: flex; }
+  .live-page { grid-template-columns: clamp(300px, 34%, 400px) minmax(0, 1fr); }
+  .frame[data-view] .list-pane, .frame[data-view] .detail-pane { display: flex; }
   .list-pane { border-right: 1px solid var(--line); }
   #backBtn { display: none; }
 }
@@ -141,7 +146,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .row-sub {
-  display: flex; align-items: center; gap: 6px; min-width: 0;
+  display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden;
   font-size: 11px; color: var(--muted);
 }
 .row-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -225,30 +230,17 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .move-text b { color: var(--amber); }
 .move-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
-.box { margin: 0 0 10px; }
 .box-line {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%;
-  font: inherit; font-size: 12px; color: var(--muted); text-align: left;
+  font-size: 12px; color: var(--muted); text-align: left; text-decoration: none;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-  padding: 8px 10px; cursor: pointer;
+  padding: 8px 10px; margin: 0 0 10px;
 }
 .box-line:active { background: var(--panel-up); }
 .box-part i { font-style: normal; opacity: .7; }
 .box-part.warn { color: var(--amber); font-weight: 700; }
 .box-part.bad { color: var(--danger); font-weight: 700; }
 .box-caret { margin-left: auto; color: var(--amber-soft); }
-.box-panel {
-  margin-top: 4px; padding: 6px 10px; font-size: 12px; color: var(--muted);
-  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
-}
-.box-panel ul { list-style: none; margin: 0; padding: 0; }
-.box-panel li { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.box-panel li:first-child { border-top: none; }
-.box-panel b { color: var(--amber); }
-.box-panel code { font-family: inherit; color: var(--screen-text); }
-.box-meta { display: block; margin-top: 2px; }
-.box-meta.warn { color: var(--amber); }
-.box-none { margin: 4px 0; }
 .account-line {
   display: flex; align-items: center; gap: 8px;
   font-size: 12px; color: var(--muted); margin: 0 2px 12px;
@@ -268,7 +260,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
    to its content and pushing the bar below a page that cannot scroll. */
 .detail-body {
   position: absolute; top: 0; right: 0; bottom: 0; left: 0;
-  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
 }
 .detail-top { gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 14px 10px; }
 .detail-name {
@@ -324,7 +316,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 .key:active { transform: scale(.94); background: var(--amber-soft); color: var(--on-amber); }
 .key[data-key="escape"] { font-size: 12px; letter-spacing: .04em; }
 @media (min-width: 880px) {
-  .keypad { grid-template-columns: repeat(8, minmax(52px, 72px)); }
+  .keypad { grid-template-columns: repeat(8, minmax(0, 72px)); }
 }
 
 .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -470,7 +462,7 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 
 /* ------------------------------------------------------- settings & lists */
 
-/* One sheet, three short panels — a segmented switch instead of a long scroll. */
+/* Short settings panels behind a segmented switch instead of one long scroll. */
 .segments {
   display: flex; gap: 4px;
   background: var(--panel-up); border: 1px solid var(--line);
@@ -483,8 +475,6 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
   transition: background .12s ease, color .12s ease;
 }
 .seg.on { background: var(--amber); color: var(--on-amber); font-weight: 700; }
-/* With the accounts tab there are five sections; tighter type keeps them on one phone-width row. */
-.segments:has(.seg[data-tab="accounts"]:not([hidden])) .seg { font-size: 11px; letter-spacing: .02em; min-width: 0; }
 .seg:not(.on):active { color: var(--cream); }
 
 .panel { display: flex; flex-direction: column; }

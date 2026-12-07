@@ -3,7 +3,7 @@
 import { accountBadge, accountsShown, acctLabel } from './accounts.mjs';
 import { api, toast } from './api.mjs';
 import { boxBadges } from './box.mjs';
-import { select, selected } from './router.mjs';
+import { page, select, selected } from './router.mjs';
 import { askMove, backdrop, closeSheets, openSendSheet } from './sheets.mjs';
 import { poll, state } from './state.mjs';
 import { $, age, esc, wide } from './util.mjs';
@@ -314,6 +314,7 @@ function badges(s, withAccount = true) {
 let shownName = null; // which session the detail pane currently displays
 
 export function renderDetail() {
+  if (page !== 'live') return; // other pages leave the selection alone
   const s = selected && state.sessions.find(x => x.name === selected);
   if (!s) {
     if (selected) {

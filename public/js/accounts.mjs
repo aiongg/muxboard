@@ -1,9 +1,8 @@
-// Account badges and groups, the accounts settings tab and the login flow.
+// Account badges and groups, the accounts page and the login flow.
 
 import { api, toast } from './api.mjs';
 import { stillRunning } from './live.mjs';
-import { openSettings, saveConfig } from './settings.mjs';
-import { closeSheets } from './sheets.mjs';
+import { saveConfig } from './settings.mjs';
 import { conf, poll, state } from './state.mjs';
 import { $, esc } from './util.mjs';
 
@@ -43,16 +42,15 @@ export function renderAccountLine() {
   const show = accountsShown() && !!active;
   el.hidden = !show;
   const html = show ? `<span>new sessions: <b>${esc(acctLabel(active))}</b></span>` +
-    (state.accounts.available ? '<button class="linkbtn" id="accountChange">change</button>' : '') : '';
+    (state.accounts.available ? '<a class="linkbtn" href="#/accounts">change</a>' : '') : '';
   if (html === accountLineHTML) return;
   accountLineHTML = html;
   el.innerHTML = html;
-  $('#accountChange')?.addEventListener('click', () => { closeSheets(); openSettings('accounts'); });
 }
 
 
-// The accounts tab: one row per name the list command prints, with its
-// sign-in state, fetched each time the tab opens.
+// The accounts page: one row per name the list command prints, with its
+// sign-in state, fetched each time the page opens.
 const ACCOUNT_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const LOGIN_CODE = /^[A-Za-z0-9#_.~+\/=-]{1,512}$/;
 let accountsData = null;
@@ -70,7 +68,7 @@ export async function renderAccountSettings() {
     return;
   }
   accountsData = data;
-  // A login still waiting on the server (muxboard reloaded, or the tab was
+  // A login still waiting on the server (muxboard reloaded, or the page was
   // left) gets its code box back.
   const pending = data.accounts.find(a => a.login);
   if (pending && loginBox.hidden) showSignIn(pending.name, pending.login);

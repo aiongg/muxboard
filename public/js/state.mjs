@@ -5,8 +5,10 @@ import { api, toast } from './api.mjs';
 import { renderBox } from './box.mjs';
 import { renderDetail, renderRows } from './live.mjs';
 import { renderRestore } from './restore.mjs';
-import { renderAuth } from './settings.mjs';
-import { closeSheets, renderChips, renderFolders, settingsSheet } from './sheets.mjs';
+import { page } from './router.mjs';
+import { refreshSettings } from './settings.mjs';
+import { closeSheets, renderChips, renderFolders } from './sheets.mjs';
+import { renderNav } from './shell.mjs';
 import { renderUpdate } from './update.mjs';
 import { $ } from './util.mjs';
 
@@ -99,6 +101,7 @@ $('#logoutBtn').addEventListener('click', async () => {
 // ----------------------------------------------------------------- render
 
 function render() {
+  renderNav();
   renderUpdate();
   renderRestore();
   renderBox();
@@ -107,8 +110,7 @@ function render() {
   renderDetail();
   renderFolders();
   renderChips();
-  // Only the labels, never the list DOM — a poll must not disturb the sheet.
-  if (!settingsSheet.hidden) renderAuth();
+  if (page === 'settings') refreshSettings();
 }
 
 export const conf = () => state?.config || { roots: [], shortcuts: [] };
