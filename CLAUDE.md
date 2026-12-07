@@ -85,7 +85,7 @@ box between the last two `─` rules from an escaped capture, ignoring dim
 suggestion text. If either format shifts, the feature goes quiet rather than
 misfiring: a missing record or an unfound input box means no send.
 
-Memory admission: build-slot (claude-skills) asks the control socket before it
+Memory admission: build-slot (an external job wrapper) asks the control socket before it
 starts a build or test job (`/job/admit`, polled every 3 s while waiting; a
 waiter unseen for 15 s is dropped), then reports the job scope's cgroup
 (`/job/started`) and its peak (`/job/end`). Jobs and waiters live in memory
