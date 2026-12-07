@@ -10,6 +10,7 @@ const SHELL = [
   '/js/live.mjs',
   '/js/main.mjs',
   '/js/project.mjs',
+  '/js/newsession.mjs',
   '/js/projects.mjs',
   '/js/restore.mjs',
   '/js/router.mjs',

@@ -144,3 +144,24 @@
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 2px 16px 10px;
 }
 #historyPage .cv-foot { border: none; background: none; padding: 0; }
+
+/* ------------------------------------------------------ new session here */
+
+#nsSheet .ns-label { font: 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.ns-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ns-chip {
+  min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px;
+  font: 13px var(--mono); color: var(--cream);
+}
+.ns-chip.on { border-color: var(--amber); background: var(--amber); color: var(--on-amber); font-weight: 700; }
+.ns-chip:disabled { opacity: .4; }
+.ns-modes .seg, .ns-how .seg { text-transform: none; letter-spacing: .02em; font-size: 12px; }
+.ns-convs { display: flex; flex-direction: column; max-height: 36dvh; overflow-y: auto; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.ns-conv { display: flex; flex-direction: column; gap: 3px; padding: 9px 12px; text-align: left; border-top: 1px solid var(--line); }
+.ns-conv:first-child { border-top: none; }
+.ns-conv.on { background: var(--panel-up); box-shadow: inset 3px 0 0 var(--amber); }
+.ns-conv-title { font-size: 14px; line-height: 1.3; color: var(--cream); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ns-conv-meta { font: 11px var(--mono); color: var(--muted); }
+.ns-name { margin: 6px 0 14px; }
+.ns-more { margin: 14px 0 0; }
+.ns-more a { color: var(--amber); }

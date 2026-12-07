@@ -12,7 +12,8 @@ import { conversationList, renderListLive } from './history.mjs';
 import { isPinned, starButton } from './projects.mjs';
 import { page } from './router.mjs';
 import { badges, freshSession, isArmed, lastLine, relaunchSession, stopSession, twoTap } from './rows.mjs';
-import { askMove, openNewSheet, openSendSheet } from './sheets.mjs';
+import { openNewSession } from './newsession.mjs';
+import { askMove, openSendSheet } from './sheets.mjs';
 import { state } from './state.mjs';
 import { $, age, esc, fmtTokens } from './util.mjs';
 
@@ -99,7 +100,7 @@ export function renderProjectHead() {
       ${starButton(data.key, data.name)}
       <button class="btn pj-new" id="pjNew"${data.exists ? '' : ' disabled'}>+ new session here</button>
     </div>`;
-  $('#pjNew').addEventListener('click', () => openNewSheet(data.key));
+  $('#pjNew').addEventListener('click', () => openNewSession(data.key, data.name));
   $('#pjTiles').innerHTML = `
     <div class="tile"><dt>Live now</dt><dd>${data.live}</dd></div>
     <div class="tile"><dt>Conversations · 14 days</dt><dd>${data.conversations14d}</dd></div>

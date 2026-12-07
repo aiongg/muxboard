@@ -144,7 +144,8 @@ const CONFIG = {
     { label: 'esc', key: 'escape' },
   ],
   rolloverCommand: '/restore',
-  warmHandoff: { enabled: true, idleMinutes: 50, minTokens: 200000, command: '/handoff' },
+  // minTokens is low so some invented conversations count as large contexts.
+  warmHandoff: { enabled: true, idleMinutes: 50, minTokens: 30000, command: '/handoff' },
   accounts: {
     freshAbove: 100000,
     list: ['claude-account', 'names'],
@@ -268,6 +269,10 @@ createServer(async (req, res) => {
       CONFIG.projects.pinned = [...new Set(body.projects.pinned.filter(k => typeof k === 'string' && k.length <= 400))].slice(0, 20);
     }
     return send(res, 200, CONFIG);
+  }
+  if (pathname === '/api/sessions' && req.method === 'POST') {
+    const b = await readJson(req);
+    return send(res, 201, { name: String(b.name || 'session'), restore: b.restore === true });
   }
   if (pathname === '/api/config') return send(res, 200, CONFIG);
   if (pathname === '/api/accounts' && req.method === 'POST') {

@@ -9,6 +9,7 @@ import { $, esc } from './util.mjs';
 export const backdrop = $('#backdrop');
 const newSheet = $('#newSheet');
 const sendSheet = $('#sendSheet');
+const nsSheet = $('#nsSheet');
 
 let sendTargetName = null;
 
@@ -52,6 +53,7 @@ export function closeSheets() {
   newSheet.hidden = true;
   sendSheet.hidden = true;
   moveSheet.hidden = true;
+  nsSheet.hidden = true;
 }
 backdrop.addEventListener('click', closeSheets);
 
@@ -60,7 +62,7 @@ backdrop.addEventListener('click', closeSheets);
 // with preventDefault before the browser starts a scroll); anything else is
 // the browser's. State resets on every touchstart so a cancelled or scrolled
 // gesture can never leak into the next one.
-for (const sheet of [newSheet, sendSheet, moveSheet]) {
+for (const sheet of [newSheet, sendSheet, moveSheet, nsSheet]) {
   let startY = 0, delta = 0, mode = null; // null = undecided, 'drag' | 'scroll'
   let lastY = 0, lastT = 0, vel = 0;
 
@@ -125,12 +127,6 @@ function dismissSheet(sheet) {
   sheet.addEventListener('transitionend', finish);
   setTimeout(finish, 240);
   sheet.style.transform = 'translateY(110%)';
-}
-
-// A project page's "new session here" opens the sheet with its folder filled in.
-export function openNewSheet(dir) {
-  $('#customDir').value = dir;
-  openSheet(newSheet);
 }
 
 $('#newBtn').addEventListener('click', () => openSheet(newSheet));

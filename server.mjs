@@ -1079,6 +1079,41 @@ async function rollover(name) {
   return { uuid };
 }
 
+// POST /api/sessions: a new session, optionally in a named account, with an
+// effort, resuming a conversation of the folder or (restore) starting fresh
+// and handing that conversation to the restore command once the prompt is up.
+async function startSession(body) {
+  const effort = cleanEffort(body.effort);
+  const configDir = body.account ? await accountConfigDir(String(body.account)) : undefined;
+  const id = body.resume === undefined || body.resume === null || body.resume === '' ? null : String(body.resume);
+  if (id && !/^[0-9a-f][0-9a-f-]{34}[0-9a-f]$/.test(id)) throw httpError(400, 'invalid conversation id');
+  const target = expandDir(body.dir);
+  // Accounts share one transcripts folder, so any account can resume it.
+  if (id && !existsSync(join(projectDir(target, claudeHome(configDir)), `${id}.jsonl`))) {
+    throw httpError(404, 'that conversation is not in this folder');
+  }
+  const restore = !!id && body.restore === true;
+  const made = await createSession({
+    dir: target, name: body.name, cont: !id && !!body.continue, configDir, effort, resume: restore ? undefined : id || undefined,
+  });
+  if (restore) {
+    const command = (await loadConfig()).rolloverCommand;
+    waitForPrompt(made.name).then(
+      ready => ready && sendKeys(made.name, { kind: 'command', text: `${command} ${id}` }),
+    ).catch(err => console.error(`restore in ${made.name}: ${err.message}`));
+  }
+  return { ...made, restore };
+}
+
+// Poll until the session's input box reads empty (at most `ms`), false when
+// it never does, so a trust prompt or a dead session sends nothing.
+async function waitForPrompt(name, ms = 30_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(500)) {
+    if (await promptDraft(name) === '') return true;
+  }
+  return false;
+}
+
 // ----------------------------------------------------------------- restart
 
 // Restart relaunches an idle session under the same name. In its own account
@@ -1863,8 +1898,7 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'POST' && path === '/api/sessions') {
       const body = await readBody(req);
-      const made = await createSession({ dir: body.dir, name: body.name, cont: !!body.continue });
-      return json(res, 201, made);
+      return json(res, 201, await startSession(body));
     }
 
     const sess = path.match(/^\/api\/sessions\/([^/]+)(\/[a-z]+)?$/);

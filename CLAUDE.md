@@ -48,7 +48,7 @@ restart, stop and move calls), used by Live sessions and the project page;
 pins, the five most recent) and the Projects index; `project` the project
 page, whose live sessions are named by `/api/projects/<key>` and drawn from
 the polled state by session name, and which fetches again when the set of
-live sessions changes; `history` the conversation lists (History page and a
+live sessions changes; `newsession` the "new session here" sheet of a project page (account, effort, new or resumed conversation, name); `history` the conversation lists (History page and a
 project's history); `sheets` the new, send
 and move sheets; `settings` the settings page; `accounts` the account badges,
 the accounts page and login flow; `box` the summary line on Live sessions and
@@ -111,12 +111,18 @@ session's own account home, so rollover, warm handoff and the rolling restart
 work in any account. The rolling restart and reboot restore pin the session's
 old account; a new session gets whatever the zsh login shell sets, which
 `cachedActiveAccount()` reads the same way (`zsh -lc`, cached 10 s, refreshed
-in the background, never spawned for a single-account setup). `reopen()` runs
+in the background, never spawned for a single-account setup). `relaunch()` (restart and move) runs
 every check that can fail first, then kills an idle session and recreates it
-under the same name in the active account: `--resume <uuid>` for a small
-context the new account can see, otherwise fresh plus the restore command once
-`waitForPrompt()` sees an empty input box. A failed relaunch is retried once
-in the old account. `accounts.list`, `use`, `dir` and `add` run programs, so
+under the same name: in its own account with `--resume <uuid>` when the
+transcript exists, in another account as a new conversation with nothing sent.
+A failed relaunch is retried once in the old account. `rollover()` (fresh)
+sends `/clear` and then the rollover command with the old transcript UUID.
+`POST /api/sessions` (`startSession()`) accepts `account`, `effort` and
+`resume`, a conversation id whose transcript is in the folder's project
+directory (all accounts share the transcripts); with `restore` it starts
+fresh instead, and `waitForPrompt()` polls `promptDraft()` until the input box
+reads empty (30 s at most) before it sends the rollover command with that id.
+`accounts.list`, `use`, `dir` and `add` run programs, so
 only the config file on disk sets them; `saveConfig()` ignores the client's
 values and takes only `accounts.labels` (display names) from it. Pinned
 projects (`projects.pinned`, at most 20 project keys) also come from the
