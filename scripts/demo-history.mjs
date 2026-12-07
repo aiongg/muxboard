@@ -52,7 +52,7 @@ const PROJECTS = [
     'Anomaly in weekly actives']],
 ];
 // Folders of live sessions that have no history yet.
-const EXTRA_FOLDERS = ['search-index', 'design-system', 'ci-migration'];
+const EXTRA_FOLDERS = ['search-index', 'design-system', 'ci-migration', 'toolkit/icon-preview', 'toolkit/swatch-tool'];
 
 const FOLLOW_UPS = [
   'Run the tests and fix whatever fails.', 'Keep the change small; no new dependencies.',
@@ -256,6 +256,16 @@ export function buildDemoHistory(root = realpathSync(mkdtempSync(join(tmpdir(), 
     }
   });
 
+  // A conversation in an agent scratch folder outside every configured root:
+  // search and history list it, the project lists do not.
+  const scratch = join(home, '.cache', 'agent-scratch', 'probe-1');
+  mkdirSync(scratch, { recursive: true });
+  const scratchId = conversation({
+    project: 'probe-1', cwd: scratch, topic: 'Probe how the font loader fails', account: 'a',
+    model: MODELS.big, turns: 3, endAgoMin: 35, subagents: 0,
+  });
+  expected[scratchId].key = '~/.cache/agent-scratch/probe-1';
+
   mkdirSync(join(configHome, 'muxboard'), { recursive: true });
   writeFileSync(join(configHome, 'muxboard', 'config.json'), JSON.stringify({ roots: [join(home, 'projects')] }));
   const historyEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, MUXBOARD_HISTORY_DIR: historyDir, XDG_CONFIG_HOME: configHome };
@@ -265,7 +275,7 @@ export function buildDemoHistory(root = realpathSync(mkdtempSync(join(tmpdir(), 
   return {
     root, home, claudeDir, historyDir, historyEnv, linkedWorktree: linkedOk ? linked : null,
     accounts: ACCOUNTS.map(a => ({ name: a.name, uuid: a.uuid, configDir: join(root, 'accounts', a.name) })),
-    running, ids, expected,
+    running, ids, expected, scratch: { id: scratchId, cwd: scratch },
   };
 }
 

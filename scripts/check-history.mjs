@@ -78,6 +78,7 @@ try {
   const today = localDay(), from = localDay(start.getTime());
   const want = new Map();
   for (const e of Object.values(d.expected)) {
+    if (e.key) continue;
     const w = want.get(e.project) || { today: 0, d14: 0, n: 0 };
     for (const [t, tok] of e.callsAt) {
       const day = localDay(t);
@@ -107,7 +108,7 @@ try {
     ok(e, `conversation ${c.id} is one of the demo's`);
     eq([c.tokens, c.subagentTokens, c.usage.calls], [e.tokens, e.subagentTokens, e.calls], `${e.project} "${c.title}" totals`);
     eq(new Set(c.accounts), new Set(e.accounts), `${c.title} accounts`);
-    eq(c.project.key, `~/projects/${e.project}`, `${c.title} project`);
+    eq(c.project.key, e.key ?? `~/projects/${e.project}`, `${c.title} project`);
   }
   const conv = key => all.find(c => c.id === sid(key));
   eq(conv('acme-api/0').live, 'acme-api', 'live session of the running conversation');
@@ -224,6 +225,42 @@ print(json.dumps({"hits": hits, "note": note}))`;
   eq((await get('/api/search?q=%22unterminated')).status, 400, 'bad FTS syntax is a 400');
   eq((await get(`/api/search/similar?ref=${sid('toy-compiler/0')}:0`)).status, 503, 'similar needs embeddings');
   eq((await get('/api/search/similar?ref=zzz')).status, 400, 'bad ref');
+
+  // Other folders: outside the configured roots, flagged, and kept off Today.
+  const scratchKey = '~/.cache/agent-scratch/probe-1';
+  eq(byKey.get(scratchKey)?.inRoots, false, 'a scratch folder is an other folder');
+  eq(byKey.get('~/projects/acme-api').inRoots, true, 'a root folder is a regular project');
+  eq(byKey.get(scratchKey).folder, 'probe-1', 'the title is the folder name');
+  eq(projects.roots, ['~/projects'], 'roots are listed as keys');
+  const todayNow = (await get('/api/today')).body;
+  ok(todayNow.projects.length > 0 && todayNow.projects.every(p => p.inRoots), 'Today lists only projects in roots');
+  const pinnedToday = (await caller({ ...ctx, loadConfig: async () => ({ roots: ['~/projects'], projects: { pinned: [scratchKey] } }) })('/api/today')).body;
+  ok(pinnedToday.projects.some(p => p.key === scratchKey), 'a pinned other folder shows on Today');
+  ok((await get(`/api/conversations?project=${enc(scratchKey)}`)).body.conversations.length === 1, 'history still includes the other folder');
+
+  // Chain links from the journal: fresh, restart and move leave no derived-from record.
+  const cj = createJournal({ now: () => Date.now() });
+  const at = Date.now() - 600_000;
+  const samp = (name, conversation, account = 'b', status = 'idle') => [{ name, status, cwd: join(d.home, 'projects', 'infra'), account, conversation }];
+  await cj.record(samp('chain-f', sid('infra/1')), at);
+  await cj.record(samp('chain-f', sid('infra/0')), at + 20_000);
+  await cj.record(samp('chain-r', sid('infra/3')), at);
+  await cj.record([], at + 20_000);
+  await cj.record(samp('chain-r', sid('infra/2')), at + 40_000);
+  await cj.record(samp('chain-m', sid('infra/4'), 'a'), at);
+  await cj.record(samp('chain-m', sid('billing/2'), 'b'), at + 20_000);
+  await cj.record(samp('chain-d', sid('acme-api/1')), at);
+  await cj.record(samp('chain-d', sid('acme-api/0')), at + 20_000);
+  const jget = caller({ ...ctx, journal: cj });
+  const cv = async key => (await jget(`/api/conversations/${sid(key)}`)).body;
+  eq((await cv('infra/1')).later.map(l => [l.id, l.via]), [[sid('infra/0'), 'fresh']], 'fresh: Continued in from the journal');
+  eq((await cv('infra/0')).earlier.map(l => [l.id, l.via]), [[sid('infra/1'), 'fresh']], 'fresh: Earlier from the journal');
+  eq((await cv('infra/2')).earlier.map(l => l.via), ['restart'], 'a session that ended in between is a restart');
+  eq((await cv('billing/2')).earlier.map(l => l.via), ['move'], 'a changed account is a move');
+  ok((await cv('infra/1')).later[0].title, 'a journal link carries the title');
+  const acme0 = (await cv('acme-api/0')).earlier;
+  eq(acme0.length, 1, 'derived-from and journal links are not repeated');
+  ok(acme0[0].via, 'the derived-from link wins');
 
   // Without an index: projects still list, conversations say why.
   const bare = caller({ ...ctx, historyDir: join(d.root, 'none') });

@@ -251,6 +251,14 @@ function demoJournal() {
     }
     for (const e of states) out.push({ t: e.t, n: s.name, s: e.s, c: cwdOf(s.repo), v: history.running[s.name] ?? null, a: s.account });
   }
+  // A conversation chain only the journal knows: the infra session moved on
+  // from an earlier conversation without a derived-from record.
+  const first = out.filter(e => e.n === 'infra').reduce((m, e) => Math.min(m, e.t), now);
+  const infra = SESSIONS.find(x => x.name === 'infra');
+  if (history.ids['infra/1'] && infra) {
+    out.push({ t: first - 50 * 60_000, n: 'infra', s: 'w', c: cwdOf(infra.repo), v: history.ids['infra/1'], a: infra.account });
+    out.push({ t: first - 40 * 60_000, n: 'infra', s: 'i', c: cwdOf(infra.repo), v: history.ids['infra/1'], a: infra.account });
+  }
   // Sessions that have ended: [name, project, hours ago started, hours ago ended].
   for (const [name, repo, from, to] of [['acme-api-pool', 'acme-api', 7.5, 5.2], ['infra-2', 'infra', 5, 3.1], ['docs-site-old', 'docs-site', 9, 6.4], ['website-2', 'website', 3.6, 2.4]]) {
     const a = Math.max(midnight + 60_000, now - from * 3_600_000), b = now - to * 3_600_000;
