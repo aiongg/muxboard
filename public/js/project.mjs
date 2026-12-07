@@ -10,7 +10,7 @@ import { accountsShown, acctLabel } from './accounts.mjs';
 import { api } from './api.mjs';
 import { conversationList, renderListLive } from './history.mjs';
 import { isPinned, starButton } from './projects.mjs';
-import { page } from './router.mjs';
+import { go, page } from './router.mjs';
 import { badges, freshSession, isArmed, lastLine, relaunchSession, stopSession, twoTap } from './rows.mjs';
 import { askMove, openNewSheet, openSendSheet } from './sheets.mjs';
 import { state } from './state.mjs';
@@ -64,6 +64,11 @@ function build() {
   setTitle(data.name);
   pageEl.innerHTML = `
     <div class="pj-head" id="pjHead"></div>
+    <form class="sr-field" id="pjSearch" role="search">
+      <svg class="ic sm"><use href="#i-search"/></svg>
+      <span class="sr-scope" title="${esc(data.key)}">${esc(data.name)}</span>
+      <input type="search" name="q" placeholder="Search this project" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this project">
+    </form>
     <dl class="tiles pj-tiles" id="pjTiles"></dl>
     <section class="card">
       <h2 class="card-title">Live here<span class="n" id="pjLiveN"></span></h2>
@@ -76,6 +81,11 @@ function build() {
       <div id="pjHistory"></div>
     </section>`;
   renderProjectHead();
+  $('#pjSearch').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = e.target.q.value.trim();
+    if (q) go(`#/search?q=${encodeURIComponent(q)}&scope=${encodeURIComponent(data.key)}`);
+  });
   const h = data.history;
   if (h && !h.available) {
     $('#pjHistory').innerHTML = `<p class="set-hint">History is unavailable: ${esc(h.reason || 'no index')}.</p>`;

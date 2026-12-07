@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/css/shell.css">
   <link rel="stylesheet" href="/css/project.css">
+  <link rel="stylesheet" href="/css/search.css">
 </head>
 <body>
 
@@ -60,6 +61,9 @@
         <a class="navi" href="#/live" data-nav="live" title="Live sessions">
           <svg class="ic"><use href="#i-term"/></svg><span class="navi-label">Live sessions</span>
           <span class="navi-dot" id="navLiveDot" hidden></span><span class="navi-n" id="navLiveN"></span>
+        </a>
+        <a class="navi" href="#/search" data-nav="search" title="Search">
+          <svg class="ic"><use href="#i-search"/></svg><span class="navi-label">Search</span>
         </a>
         <a class="navi" href="#/history" data-nav="history" title="History">
           <svg class="ic"><use href="#i-clock"/></svg><span class="navi-label">History</span>
@@ -182,6 +186,10 @@
 
       <section class="page doc-page" data-page="history" aria-label="History" hidden>
         <div class="doc" id="historyPage"></div>
+      </section>
+
+      <section class="page doc-page" data-page="search" aria-label="Search" hidden>
+        <div class="doc" id="searchPage"></div>
       </section>
 
       <section class="page doc-page" data-page="accounts" aria-label="Accounts" hidden>

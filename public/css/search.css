@@ -1,0 +1,80 @@
+/* Search page and the project page's search field. Colors come only from the
+   tokens in style.css. */
+
+.sr-field {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 12px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--muted);
+}
+.sr-field:focus-within { outline: 2px solid var(--amber); border-color: transparent; }
+.sr-field .ic { flex: none; }
+.sr-field input {
+  flex: 1; min-width: 0; min-height: 42px; border: none; outline: none; background: none;
+  font: 15px var(--sans); color: var(--cream);
+}
+.sr-field input::placeholder { color: var(--muted); }
+.sr-scope {
+  flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  height: 26px; line-height: 24px; padding: 0 10px; border-radius: 13px;
+  font: 600 12px var(--mono);
+  color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--panel));
+  border: 1px solid var(--amber-soft);
+}
+
+.sr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.sr-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  min-height: 36px; max-width: 100%; padding: 0 10px; border-radius: 18px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--cream);
+  font-size: 12.5px;
+}
+.sr-chip.on { color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--panel)); border-color: var(--amber-soft); font-weight: 600; }
+.sr-chip:focus-within { outline: 2px solid var(--amber); }
+.sr-chip-label { font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sr-chip.on .sr-chip-label { color: inherit; opacity: .75; }
+.sr-chip select {
+  min-height: 34px; max-width: 220px; padding: 0 2px; border: none; outline: none; cursor: pointer;
+  background: transparent; font: inherit; color: inherit; text-overflow: ellipsis;
+}
+.sr-chip select option { color: var(--cream); background: var(--panel); font-weight: 400; }
+
+.sr-status { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font-size: 13px; color: var(--muted); }
+.sr-sum b { color: var(--amber); }
+.sr-sum .linkbtn { margin-left: 8px; font-size: 12.5px; }
+.sr-mode { font: 11.5px var(--mono); }
+.sr-refine { color: var(--amber); animation: sr-pulse 1.4s ease-in-out infinite; }
+@keyframes sr-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .sr-refine { animation: none; } }
+.sr-note {
+  font-size: 12.5px; line-height: 1.5; color: var(--muted);
+  padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px;
+}
+.sr-empty { margin-top: 4px; }
+
+.sr-res { display: flex; flex-direction: column; gap: 8px; }
+.sr-title { font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.sr-title a { color: var(--cream); text-decoration: none; }
+@media (hover: hover) { .sr-title a:hover { color: var(--amber); } }
+.sr-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  font: 11.5px var(--mono); color: var(--muted);
+}
+.sr-meta a { color: var(--amber); text-decoration: none; }
+.sr-meta a.sr-proj { color: var(--cream); font-weight: 700; }
+.sr-meta > span { white-space: nowrap; }
+.sr-hit { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.sr-agent { font: 11px var(--mono); color: var(--muted); }
+.sr-snip { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; line-height: 1.5; color: var(--cream); overflow-wrap: anywhere; }
+.sr-who {
+  display: inline-block; margin-right: 8px; font: 700 10.5px var(--mono); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--muted);
+}
+.sr-snip mark { background: color-mix(in srgb, var(--amber) 30%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.sr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; font-size: 12.5px; }
+.sr-acts a { color: var(--amber); text-underline-offset: 3px; }
+.sr-acts .linkbtn { font-size: 12.5px; }
+.sr-acts .linkbtn:disabled { opacity: .5; }
+.sr-err { font-size: 12px; color: var(--danger); }
+
+.pj-doc > .sr-field { margin-top: -2px; }
+#srBody { display: flex; flex-direction: column; gap: 12px; }

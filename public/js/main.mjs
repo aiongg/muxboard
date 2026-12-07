@@ -12,6 +12,7 @@ import './rows.mjs';
 import './projects.mjs';
 import './project.mjs';
 import './history.mjs';
+import './search.mjs';
 import './box.mjs';
 import './accounts.mjs';
 import './restore.mjs';
