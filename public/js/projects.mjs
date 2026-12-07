@@ -115,7 +115,7 @@ export function renderFinder() {
     html = (pins ? `<div class="pj-pinned"><p class="nav-grp">Pinned</p>${pins}</div>` : '') +
       (recent.length ? `<div class="pj-recent"><p class="nav-grp">Recent</p>${recent.map(p => finderItem(p.key, p, false)).join('')}</div>` : '') +
       `<a class="navi more${page === 'projects' ? ' on' : ''}" href="#/projects" title="All projects">
-        <svg class="ic sm"><use href="#i-folder"/></svg><span class="navi-label">All projects${projects ? ` · ${projects.length}` : ''}</span><span class="navi-n">›</span></a>`;
+        <svg class="ic sm"><use href="#i-folder"/></svg><span class="navi-label">All projects${projects ? ` · ${projects.filter(p => p.inRoots || pinned.includes(p.key)).length}` : ''}</span><span class="navi-n">›</span></a>`;
   }
   if (html === finderHTML) return;
   finderHTML = html;

@@ -47,12 +47,13 @@ const PROJECTS = [
   ['billing', true, 'billing', [
     'Reconcile last month', 'Proration rounding errors', 'Invoice PDF template', 'Webhook retries',
     'Tax rates table']],
+  ['toolkit/icon-preview', true, null, ['Compare weights side by side', 'Subset the variable font']],
   ['notebooks', false, 'notebooks', [
     'Summarise the retention analysis', 'Cohort chart cleanup', 'CSV import of events', 'Funnel by plan',
     'Anomaly in weekly actives']],
 ];
 // Folders of live sessions that have no history yet.
-const EXTRA_FOLDERS = ['search-index', 'design-system', 'ci-migration', 'toolkit/icon-preview', 'toolkit/swatch-tool'];
+const EXTRA_FOLDERS = ['search-index', 'design-system', 'ci-migration', 'toolkit/swatch-tool'];
 
 const FOLLOW_UPS = [
   'Run the tests and fix whatever fails.', 'Keep the change small; no new dependencies.',
@@ -243,7 +244,7 @@ export function buildDemoHistory(root = realpathSync(mkdtempSync(join(tmpdir(), 
         endAgoMin: i === 0 ? (project === 'acme-api' ? 1 : 20 + p * 47) : i * 3 * 1440 + p * 211,
         subagents: i % 2 === 0 ? between(1, 3) : 0,
       };
-      if (i === 0) spec.muxName = live;
+      if (i === 0 && live) spec.muxName = live;
       if (project === 'acme-api' && i === 0) spec.derivedFrom = ids['acme-api/1'];
       if (project === 'acme-api' && i === 2) spec.cwd = `${acme}/.claude/worktrees/pool-tuning`;
       if (project === 'acme-api' && i === 4 && linkedOk) { spec.cwd = linked; spec.branch = 'auth-flake'; }
@@ -252,7 +253,7 @@ export function buildDemoHistory(root = realpathSync(mkdtempSync(join(tmpdir(), 
       if (i === 3 || (project === 'acme-api' && i === 0)) spec.pr = 40 + p * 3 + i;
       const sid = conversation(spec);
       ids[`${project}/${i}`] = sid;
-      if (i === 0) running[live] = sid;
+      if (i === 0 && live) running[live] = sid;
     }
   });
 
