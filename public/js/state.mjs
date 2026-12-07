@@ -12,6 +12,7 @@ import { page } from './router.mjs';
 import { refreshSettings } from './settings.mjs';
 import { closeSheets, renderChips, renderFolders } from './sheets.mjs';
 import { renderNav } from './shell.mjs';
+import { renderTodayLive } from './today.mjs';
 import { renderUpdate } from './update.mjs';
 import { $ } from './util.mjs';
 
@@ -114,7 +115,8 @@ function render() {
   renderDetail();
   renderFolders();
   renderChips();
-  if (page === 'settings') refreshSettings();
+  if (page === 'today') renderTodayLive();
+  else if (page === 'settings') refreshSettings();
   else if (page === 'project') renderProjectLive();
   else if (page === 'projects') renderProjectsLive();
   else if (page === 'history') renderHistoryLive();

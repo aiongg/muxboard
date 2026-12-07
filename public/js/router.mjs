@@ -1,4 +1,4 @@
-// Hash routes: #/live and #/live/<name>, #/projects, #/p/<key>, #/history,
+// Hash routes: #/ and #/?day=YYYY-MM-DD (Today), #/live and #/live/<name>, #/projects, #/p/<key>, #/history,
 // #/search?q=&scope=&agents=, #/accounts, #/box, #/settings and #/settings/<tab>. Any other hash falls
 // back to #/live, and the old form #<name> redirects to #/live/<name>.
 
@@ -14,10 +14,14 @@ const appEl = $('#app');
 export function parseHash(hash = location.hash) {
   const h = hash.replace(/^#/, '');
   const decode = s => { try { return decodeURIComponent(s) || null; } catch { return null; } };
-  if (!h) return { page: 'live', name: null };
+  if (!h) return { page: 'today', name: null, day: null };
   if (!h.startsWith('/')) return { page: 'live', name: decode(h), legacy: true };
   const [path, query = ''] = h.split('?');
   const [, page, arg, ...rest] = path.split('/');
+  if (!page) {
+    const d = new URLSearchParams(query).get('day');
+    return { page: 'today', name: null, day: /^\d{4}-\d\d-\d\d$/.test(d || '') ? d : null };
+  }
   if (page === 'live') return { page, name: arg ? decode(arg) : null };
   if (page === 'accounts' || page === 'box' || page === 'projects' || page === 'history') return { page, name: null };
   // A project key is a path: encoded it is one segment, typed by hand several.
@@ -28,12 +32,13 @@ export function parseHash(hash = location.hash) {
     const p = new URLSearchParams(query);
     return { page, name: null, q: p.get('q') || '', scope: p.get('scope') || '', agents: p.get('agents') === 'main' ? 'main' : '' };
   }
-  return { page: 'live', name: null, fallback: true };
+  return { page: 'today', name: null, day: null, fallback: true };
 }
 
 const hashFor = name => name ? `#/live/${encodeURIComponent(name)}` : '#/live';
 
 function hashOf(route) {
+  if (route.page === 'today') return route.day ? `#/?day=${route.day}` : '#/';
   if (route.page === 'live') return hashFor(route.name);
   if (route.page === 'settings' && route.tab) return `#/settings/${encodeURIComponent(route.tab)}`;
   if (route.page === 'project') return `#/p/${encodeURIComponent(route.key)}`;
@@ -51,7 +56,7 @@ export function nameFromHash() {
   return parseHash().name;
 }
 
-export let page = null;       // the page shown: 'live', 'projects', 'project', 'history', 'search', 'accounts', 'box' or 'settings'
+export let page = null;       // the page shown: 'today', 'live', 'projects', 'project', 'history', 'search', 'accounts', 'box' or 'settings'
 export let selected = null;   // name of the session shown in the detail pane
 export let projectKey = null; // key of the project shown on the project page
 let lastLive = null;          // the session last shown, for the Live link on a desktop

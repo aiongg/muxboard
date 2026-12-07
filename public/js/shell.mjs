@@ -9,6 +9,7 @@ import { openProjectsPage, renderFinder } from './projects.mjs';
 import { go, liveHash } from './router.mjs';
 import { openSearch } from './search.mjs';
 import { openSettingsPage } from './settings.mjs';
+import { openToday } from './today.mjs';
 import { state } from './state.mjs';
 import { $, fmtGB, wide } from './util.mjs';
 
@@ -22,7 +23,7 @@ const navToggle = $('#navToggle');
 const roomy = matchMedia('(min-width: 1440px)');
 const NAV_KEY = 'muxboard.nav';
 
-const TITLES = { live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', search: 'Search', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
+const TITLES = { today: 'Today', live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', search: 'Search', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
 
 function savedNav() {
   try { return localStorage.getItem(NAV_KEY); } catch { return null; }
@@ -81,7 +82,7 @@ export function showPage(route, entering) {
   for (const el of document.querySelectorAll('.page')) el.hidden = el.dataset.page !== route.page;
   const title = TITLES[route.page];
   $('#pageTitle').textContent = title;
-  document.title = route.page === 'live' ? 'Muxboard' : `${title} · Muxboard`;
+  document.title = route.page === 'today' ? 'Muxboard' : `${title} · Muxboard`;
   for (const a of navEl.querySelectorAll('.navi[data-nav]')) {
     const on = a.dataset.nav === route.page;
     a.classList.toggle('on', on);
@@ -89,7 +90,8 @@ export function showPage(route, entering) {
     else a.removeAttribute('aria-current');
   }
   renderFinder();
-  if (route.page === 'settings') openSettingsPage(route.tab, entering);
+  if (route.page === 'today') openToday(route, entering);
+  else if (route.page === 'settings') openSettingsPage(route.tab, entering);
   else if (route.page === 'accounts' && entering) renderAccountSettings();
   else if (route.page === 'box' && state) renderBoxPage();
   else if (route.page === 'projects') openProjectsPage();

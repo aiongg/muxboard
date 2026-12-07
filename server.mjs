@@ -1720,6 +1720,8 @@ const historyRoutes = createRoutes({
   listSessions,
   peek,
   conversationOf,
+  pendingPrompt,
+  stateDir: STATE_DIR,
   // Named accounts first, then the homes of live sessions' accounts.
   accountHomes: async () => {
     const dirs = accountsAvailable(await loadConfig()) ? [...dirsCache.dirs.values()] : [];
@@ -1808,6 +1810,7 @@ const server = createServer(async (req, res) => {
       const current = await claudeVersion();
       const peeked = await Promise.all(sessions.map(async s => ({ ...s, peek: await peek(s.name, 0, 300) })));
       if (tmuxRunning) await saveSnapshot(sessions);
+      historyRoutes.observe(peeked.map(s => ({ ...s, status: s.peek.status }))).catch(() => {});
       const handoff = await loadHandoffState();
       const control = await loadControlState();
       const active = accountsInUse(sessions, cfg) ? cachedActiveAccount() : null;
@@ -2370,4 +2373,5 @@ server.listen(PORT, HOST, () => {
   listenControl().catch(err => console.error(`control socket: ${err.message}`));
   setTimeout(handoffTick, 5000);
   setInterval(handoffTick, HANDOFF_TICK_MS);
+  setInterval(() => historyRoutes.sample().catch(() => {}), 60_000);
 });

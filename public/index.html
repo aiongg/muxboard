@@ -17,10 +17,12 @@
   <link rel="stylesheet" href="/css/shell.css">
   <link rel="stylesheet" href="/css/project.css">
   <link rel="stylesheet" href="/css/search.css">
+  <link rel="stylesheet" href="/css/today.css">
 </head>
 <body>
 
   <svg class="sprite" aria-hidden="true">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5M6 9.5V19h12V9.5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
@@ -35,11 +37,11 @@
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   </svg>
 
-  <div id="app" class="frame" data-page="live" data-view="list" data-nav="expanded" data-drawer="closed">
+  <div id="app" class="frame" data-page="today" data-view="list" data-nav="expanded" data-drawer="closed">
 
     <nav id="nav" class="nav" aria-label="Muxboard">
       <div class="nav-head">
-        <a class="wordmark" href="#/live" data-nav="live">
+        <a class="wordmark" href="#/">
           <img class="mark" src="/icons/icon.svg" alt="">
           <span>mux<b>board</b></span>
         </a>
@@ -58,6 +60,9 @@
           <div id="finderList" class="finder-list"></div>
         </div>
         <div class="nav-div" role="separator"></div>
+        <a class="navi" href="#/" data-nav="today" title="Today">
+          <svg class="ic"><use href="#i-home"/></svg><span class="navi-label">Today</span>
+        </a>
         <a class="navi" href="#/live" data-nav="live" title="Live sessions">
           <svg class="ic"><use href="#i-term"/></svg><span class="navi-label">Live sessions</span>
           <span class="navi-dot" id="navLiveDot" hidden></span><span class="navi-n" id="navLiveN"></span>
@@ -86,7 +91,7 @@
         <button id="menuBtn" class="iconbtn menubtn" aria-label="Menu" aria-controls="nav" aria-expanded="false">
           <svg class="ic"><use href="#i-menu"/></svg>
         </button>
-        <h1 class="page-title" id="pageTitle">Live sessions</h1>
+        <h1 class="page-title" id="pageTitle">Today</h1>
         <div class="top-right">
           <button id="updateBtn" class="iconbtn" aria-label="Update Claude Code">
             <svg class="ic upd"><use href="#i-refresh"/></svg>
@@ -98,11 +103,17 @@
         </div>
       </header>
 
+      <section class="page doc-page" data-page="today" aria-label="Today">
+        <div class="doc td-doc">
+          <section id="updateBanner" class="restore" hidden></section>
+          <section id="restoreBanner" class="restore" hidden></section>
+          <div id="todayPage" class="td-page"></div>
+        </div>
+      </section>
+
       <section class="page live-page" data-page="live" aria-label="Live sessions">
         <div class="pane list-pane">
           <div class="pane-scroll" id="listScroll">
-            <section id="updateBanner" class="restore" hidden></section>
-            <section id="restoreBanner" class="restore" hidden></section>
             <a id="boxLine" class="box-line" href="#/box" hidden></a>
             <p id="accountLine" class="account-line" hidden></p>
             <nav id="rows" class="rows" aria-label="Sessions"></nav>

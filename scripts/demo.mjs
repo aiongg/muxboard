@@ -13,7 +13,7 @@
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, extname, basename } from 'node:path';
 import { createRoutes } from '../lib/routes.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
@@ -226,8 +226,52 @@ const cleanup = () => { rmSync(history.root, { recursive: true, force: true }); 
 process.on('SIGINT', cleanup);
 process.on('SIGTERM', cleanup);
 
+// An invented status journal: each session's states back to when it started
+// (or midnight), ending in its current status, plus a few sessions that have
+// ended. The newest state of every live session matches the board.
+function demoJournal() {
+  const now = Date.now();
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  let seed = 7;
+  const rnd = (lo, hi) => { seed = (seed * 48271) % 2147483647; return lo + (seed % (hi - lo + 1)); };
+  const out = [];
+  const cwdOf = repo => join(history.home, repo.slice(2));
+  const code = { working: 'w', attention: 'n', idle: 'i' };
+  for (const s of SESSIONS) {
+    const start = Math.max(midnight + 60_000, now - s.ageMinutes * 60_000);
+    const final = code[s.status];
+    // Walk back from now so the last state matches.
+    const states = [];
+    let t = now, st = final;
+    while (t > start) {
+      const len = rnd(4, st === 'w' ? 55 : 35) * 60_000;
+      states.unshift({ t: Math.max(start, t - len), s: st });
+      t -= len;
+      st = st === 'w' ? (rnd(0, 4) === 0 ? 'n' : 'i') : 'w';
+    }
+    for (const e of states) out.push({ t: e.t, n: s.name, s: e.s, c: cwdOf(s.repo), v: history.running[s.name] ?? null, a: s.account });
+  }
+  // Sessions that have ended: [name, project, hours ago started, hours ago ended].
+  for (const [name, repo, from, to] of [['acme-api-pool', 'acme-api', 7.5, 5.2], ['infra-2', 'infra', 5, 3.1], ['docs-site-old', 'docs-site', 9, 6.4], ['website-2', 'website', 3.6, 2.4]]) {
+    const a = Math.max(midnight + 60_000, now - from * 3_600_000), b = now - to * 3_600_000;
+    if (b <= a) continue;
+    let t = a, st = 'w';
+    while (t < b) {
+      out.push({ t, n: name, s: st, c: cwdOf(`~/projects/${repo}`), v: null, a: 'b' });
+      t += rnd(8, 40) * 60_000;
+      st = st === 'w' ? 'i' : 'w';
+    }
+    out.push({ t: b, n: name, s: 'e', c: cwdOf(`~/projects/${repo}`), v: null, a: 'b' });
+  }
+  out.sort((x, y) => x.t - y.t);
+  writeFileSync(join(history.root, 'journal.jsonl'), out.map(e => JSON.stringify(e)).join('\n') + '\n');
+}
+demoJournal();
+
 const historyRoutes = createRoutes({
   home: history.home,
+  stateDir: history.root,
+  pendingPrompt: async name => (SESSIONS.find(x => x.name === name)?.peek ?? []).join('\n'),
   historyDir: history.historyDir,
   historyEnv: history.historyEnv,
   loadConfig: async () => CONFIG,

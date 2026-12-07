@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { createRoutes } from '../lib/routes.mjs';
 import { ftsSearch } from '../lib/search.mjs';
 import { INDEX_SCRIPT, localDay } from '../lib/history.mjs';
+import { createJournal } from '../lib/journal.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
 
 const d = buildDemoHistory();
@@ -229,6 +230,48 @@ print(json.dumps({"hits": hits, "note": note}))`;
   const p0 = (await bare('/api/projects')).body;
   ok(!p0.history.available && p0.projects.some(p => p.key === '~/projects/acme-api'), 'projects without an index');
   eq((await bare('/api/conversations')).status, 503, 'conversations without an index');
+
+  // Status journal: changes only, the 15 s gap, ended, the file round trip.
+  const jdir = join(d.root, 'journal');
+  let clock = Date.now() - 3_600_000;
+  const j = createJournal({ dir: jdir, now: () => clock });
+  const sample = (status, conversation = 'c1') => [{ name: 'acme-api', status, cwd: join(d.home, 'projects', 'acme-api'), account: 'a', conversation }];
+  eq((await j.record(sample('working'), clock)).map(c => c.to), ['w'], 'first sample is recorded');
+  eq((await j.record(sample('working'), clock + 5_000)).length, 0, 'no change, no entry');
+  eq((await j.record(sample('idle'), clock + 10_000)).length, 0, 'a change within 15 s of the last entry waits');
+  eq((await j.record(sample('idle'), clock + 40_000)).map(c => [c.from, c.to]), [['w', 'i']], 'a lasting change is recorded');
+  eq((await j.record(sample('attention'), clock + 90_000)).map(c => c.to), ['n'], 'needs you is recorded');
+  eq((await j.record(sample('attention', 'c2'), clock + 150_000)).map(c => c.conversationChanged), [true], 'a new conversation is a change');
+  eq((await j.record([], clock + 200_000)).map(c => c.to), ['e'], 'a vanished session ends');
+  eq((await j.record([], clock + 260_000)).length, 0, 'ended once');
+  const j2 = createJournal({ dir: jdir, now: () => clock });
+  eq((await j2.window(0, Date.now() + 1e9)).map(e => e.s), ['w', 'i', 'n', 'n', 'e'], 'the file reads back');
+  eq(j2.lastOf('acme-api').v, 'c2', 'latest conversation kept');
+
+  // /api/today: lanes with journal bars, call clusters for unseen conversations, needs-you cards.
+  const tp = (await caller({ ...ctx, journal: j2 })('/api/today')).body;
+  ok(tp.lanes.length > 0 && tp.start < tp.end && tp.now > tp.start, 'today has lanes and an axis');
+  // The journal entries sit an hour back, so before 01:00 they belong to yesterday.
+  if (new Date().getHours() >= 1) {
+    const lane = tp.lanes.find(l => l.key === '~/projects/acme-api');
+    ok(lane && lane.tracks.flat().every(b => 'wnie'.includes(b.s) && b.b > b.a), 'bars are well formed');
+    eq([...new Set(lane.tracks.flat().map(b => b.s))].sort(), ['i', 'n', 'w'], 'journal bars carry each state');
+  }
+  // The demo's newest conversations ended 20 to 400 minutes ago; before 07:00 some belong to yesterday.
+  if (new Date().getHours() >= 7) {
+    ok(tp.lanes.some(l => l.tracks.flat().some(b => b.s === 'e' && b.conv)), 'an unseen conversation gets call-cluster bars');
+  }
+  eq(tp.previous.length, 10, 'previous day');
+  eq(tp.next, null, 'no day after today');
+  eq(tp.needs, [], 'idle sessions need nothing');
+  const needy = caller({ ...ctx, peek: async n => ({ status: n === 'acme-api' ? 'attention' : 'idle', lines: ['Proceed?', '❯ 1. Yes', '  2. No'] }) });
+  const need = (await needy('/api/today')).body.needs;
+  eq(need.map(n => [n.name, n.project.name]), [['acme-api', 'acme-api']], 'a waiting session is a needs-you card');
+  ok(/Proceed\?/.test(need[0].prompt), 'the card carries the prompt');
+  eq((await get('/api/today?day=2999-01-01')).status, 400, 'a future day is refused');
+  eq((await get('/api/today?day=x')).status, 400, 'a bad day is refused');
+  ok((await get('/api/today?day=' + tp.previous)).body.needs.length === 0, 'a past day loads');
+  ok((await bare('/api/today')).status === 200, 'today without an index');
 
   console.log(`check-history: ${checks} checks passed`);
 } finally {

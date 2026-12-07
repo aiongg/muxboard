@@ -31,10 +31,10 @@ The client is native ES modules under `public/js/`, loaded by `index.html` as
 `public/css/`; there is no build step, and every module and stylesheet is
 listed in `SHELL` in `public/sw.js`. `util` (`$`, `esc`, `age`), `api` (`api`,
 `toast`) and `state` (the polled `state`, the offline and password screens,
-`render()`) are the base. `router` owns the hash and the shown `page`: `#/live`
+`render()`) are the base. `router` owns the hash and the shown `page`: `#/` (Today; `#/?day=YYYY-MM-DD` for an earlier day), `#/live`
 and `#/live/<name>`, `#/projects`, `#/p/<key>` (the project key URL-encoded),
 `#/history`, `#/accounts`, `#/box`, `#/settings` and
-`#/settings/<tab>` are served, any other hash falls back to `#/live`, and the
+`#/settings/<tab>` are served, any other hash falls back to `#/`, and the
 old `#<name>` form is rewritten to `#/live/<name>`. `shell` is the frame: the
 nav (a drawer behind the menu button under 880 px; a side column on wider
 screens, collapsed to icons below 1440 px unless `muxboard.nav` in
@@ -44,7 +44,7 @@ holds the session list (`#rows`, account groups, drag to move), the detail
 pane (`#detailBody`) and the keypad and action buttons; `rows` what every
 view of a live session shares (badges, two-tap arming, and the send, fresh,
 restart, stop and move calls), used by Live sessions and the project page;
-`projects` the `/api/projects` list, the project finder in the nav (filter,
+`today` the Today page (`/api/today`: needs-you cards, timeline, projects by activity, recent conversations; the restore and update banners sit above it) and `charts` the timeline markup; `projects` the `/api/projects` list, the project finder in the nav (filter,
 pins, the five most recent) and the Projects index; `project` the project
 page, whose live sessions are named by `/api/projects/<key>` and drawn from
 the polled state by session name, and which fetches again when the set of
@@ -154,6 +154,20 @@ User-tailored settings (repo roots, send-key shortcuts) belong in
 sheet for editing them. That file is sent to the client on every poll, so
 nothing secret may go in it: the optional password hash and session secret live
 in `auth.json` beside it, mode 0600, and are never serialised into a response.
+
+## Status journal and Today
+
+`lib/journal.mjs` records each live session's status changes (working, needs
+you, idle, ended) as lines of `STATE_DIR/journal.jsonl`, because transcripts
+don't hold "needs you". `historyRoutes.observe()` runs on every `/api/state`
+poll and `historyRoutes.sample()` on a one-minute timer (the timer also reads
+each session's conversation id). Entries older than 14 days are dropped and at
+most 20,000 stay (about 3 MB); a change within 15 s of a session's previous
+entry waits for the next sample. A session that stops, ends or starts a fresh
+conversation also starts one index update (`kickUpdate({ force: true })`, at
+most every 30 s). `lib/today.mjs` builds `/api/today`'s timeline: bars from the
+journal for what Muxboard saw, and for other conversations clusters of API
+calls (a gap over 10 minutes ends a cluster) drawn as ended bars.
 
 ## History
 
