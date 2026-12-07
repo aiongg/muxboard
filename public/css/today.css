@@ -120,3 +120,23 @@ a.tl-bar::after { content: ''; position: absolute; inset: -6px -2px; }  /* a lar
   .td-cproj, .td-ctitle { overflow: hidden; text-overflow: ellipsis; }
   .td-ctitle { white-space: nowrap; }
 }
+
+/* ------------------------------------------------- answers and quota */
+
+.td-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.td-opt { min-height: 38px; height: auto; padding: 6px 12px; text-align: left; font: 13px/1.3 var(--sans); white-space: normal; }
+.td-opt b { font-family: var(--mono); color: var(--amber); margin-right: 4px; }
+.td-opt:disabled { opacity: .5; }
+.td-sent { font: 12.5px var(--mono); color: var(--muted); }
+.td-need.answered { border-color: var(--line); background: var(--panel); }
+.td-need.answered .status { opacity: .4; }
+.pj-needs { margin: 0 0 12px; }
+
+.td-quota { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; font-family: var(--mono); }
+.td-q { white-space: nowrap; }
+.q-win { color: var(--muted); font-variant-numeric: tabular-nums; }
+.q-win.warn { color: var(--amber); font-weight: 700; }
+.q-win.bad { color: var(--danger); font-weight: 700; }
+.q-sep { color: var(--muted); }
+.ns-q .q-win, .ns-chip.on .q-win { color: inherit; font-weight: 400; }
+.ns-q { font: 11.5px var(--mono); opacity: .85; }

@@ -192,3 +192,9 @@
 .card-title + .mem-row { border-top: none; }
 .mem-row .r-name { flex: 1; min-width: 0; font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mem-row .r-gb { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Plan quota per account, below the nav links; hidden when the nav is collapsed. */
+.nav-quota { margin-top: 6px; padding-bottom: 6px; }
+.nq { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 20px; font: 12px var(--mono); }
+.nq-name { color: var(--cream); }
+.frame[data-nav="collapsed"] .nav-quota { display: none; }

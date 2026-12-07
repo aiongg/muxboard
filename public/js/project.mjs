@@ -10,6 +10,7 @@ import { accountsShown, acctLabel } from './accounts.mjs';
 import { api } from './api.mjs';
 import { conversationList, renderListLive } from './history.mjs';
 import { isPinned, starButton } from './projects.mjs';
+import { ANSWERED, needCard } from './needs.mjs';
 import { go, page } from './router.mjs';
 import { dayChart, statTiles } from './usage.mjs';
 import { badges, freshSession, isArmed, lastLine, relaunchSession, stopSession, twoTap } from './rows.mjs';
@@ -28,7 +29,8 @@ let history = null;   // its conversation list
 let headPinned = null; // the pin state the header shows
 let usage = null;     // its /api/usage answer for 14 days
 
-const liveNames = () => (state?.sessions || []).map(s => s.name).sort().join('\n');
+// Names, with a mark on the ones waiting on you: the page is fetched again when either changes.
+const liveNames = () => (state?.sessions || []).map(s => s.name + (s.status === 'attention' ? '!' : '')).sort().join('\n');
 
 export function openProject(key) {
   if (key === shownKey && data) { setTitle(data.name); renderProjectLive(); return; }
@@ -75,6 +77,7 @@ function build() {
     </form>
     <dl class="tiles pj-tiles" id="pjTiles"></dl>
     <section class="card pj-us" id="pjUsage" hidden></section>
+    <section class="td-needs pj-needs" id="pjNeeds" aria-label="Needs you" hidden></section>
     <section class="card">
       <h2 class="card-title">Live here<span class="n" id="pjLiveN"></span></h2>
       <div class="pj-sessions" id="pjSessions"></div>
@@ -185,6 +188,12 @@ export function renderProjectLive() {
   // The config, and with it the pins, may arrive after the page was built.
   if (isPinned(data.key) !== headPinned) renderProjectHead();
   const list = sessions();
+  const needs = (data.needs || []).filter(n => list.some(s => s.name === n.name && s.status === 'attention'));
+  const needsEl = $('#pjNeeds');
+  needsEl.hidden = !needs.length;
+  // Not redrawn while the cards are unchanged, so a click in progress keeps its card.
+  const html = needs.map(n => `${n.name}|${n.promptHash}`).join('\n');
+  if (needsEl.dataset.key !== html) { needsEl.dataset.key = html; needsEl.innerHTML = needs.map(needCard).join(''); }
   $('#pjLiveN').textContent = list.length;
   $('#pjNone').hidden = list.length > 0;
   const byName = new Map([...box.children].map(el => [el.dataset.name, el]));
@@ -285,3 +294,5 @@ pageEl.addEventListener('change', e => {
   sel.value = '';
   askMove(name, account);
 });
+
+document.addEventListener(ANSWERED, () => { if (page === 'project') setTimeout(() => { if (page === 'project') load(); }, 1500); });

@@ -7,13 +7,15 @@
 //   node scripts/check-history.mjs
 
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRoutes } from '../lib/routes.mjs';
 import { ftsSearch } from '../lib/search.mjs';
 import { INDEX_SCRIPT, localDay } from '../lib/history.mjs';
 import { createJournal } from '../lib/journal.mjs';
+import { describePrompt, parseOptions, promptHash } from '../lib/answer.mjs';
+import { quotaByAccount } from '../lib/quota.mjs';
 import { createPricer } from '../lib/prices.mjs';
 import { createPrState } from '../lib/usage.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
@@ -363,6 +365,70 @@ print(json.dumps({"hits": hits, "note": note}))`;
   eq(prs.states([url, 'file:///etc/passwd']), { [url]: null, 'file:///etc/passwd': null }, 'pr state unknown at first, bad urls refused');
   await new Promise(r => setTimeout(r, 10));
   eq([prs.states([url])[url], runs], ['merged', 1], 'pr state cached');
+
+  // Answering a numbered prompt: refused unless the hash matches, the choice is
+  // listed and the session waits on you. Only invented sessions are involved.
+  const PROMPT = ['Run this command?', '  rm -rf build/', '❯ 1. Yes', '  2. Yes, and don’t ask again', '  3. No'];
+  const sent = [];
+  let screen = { status: 'attention', lines: PROMPT };
+  const answerCtx = {
+    ...ctx,
+    peek: async () => screen,
+    pendingPrompt: async () => screen.lines.join('\n'),
+    sendChoice: async (name, digit) => { sent.push([name, digit]); },
+  };
+  const post = async (path, body) => {
+    const handle = createRoutes(answerCtx);
+    const req = (async function* () { yield JSON.stringify(body); })();
+    req.method = 'POST';
+    let status = 0, out = '';
+    await handle(req, { writeHead: s => { status = s; }, end: b => { out = b; } }, new URL(path, 'http://x'));
+    return { status, body: JSON.parse(out) };
+  };
+  const hash = promptHash(PROMPT.join('\n'));
+  eq(parseOptions(PROMPT.join('\n')).map(o => o.n), [1, 2, 3], 'options are the numbered lines');
+  eq(parseOptions('Steps:\n1. one\n2. two'), [], 'a numbered list without the cursor is not a dialog');
+  eq(describePrompt(PROMPT.join('\n')).question, 'Run this command?\n  rm -rf build/', 'the question leaves out the options');
+  eq(promptHash(PROMPT.join('\n').replace('❯ 1.', '  1.').replace('  2.', '❯ 2.')), hash, 'moving the cursor keeps the hash');
+  const cards = (await caller(answerCtx)('/api/today')).body.needs;
+  eq(cards.find(c => c.name === 'acme-api').promptHash, hash, 'the card carries the hash');
+  eq(cards.find(c => c.name === 'acme-api').options.map(o => o.n), [1, 2, 3], 'the card carries the options');
+  const ans = '/api/sessions/acme-api/answer';
+  eq((await post(ans, { choice: 2, promptHash: '0123456789abcdef' })).status, 409, 'a stale hash is refused');
+  eq((await post(ans, { choice: 4, promptHash: hash })).status, 400, 'a choice outside the options is refused');
+  eq((await post(ans, { choice: '2', promptHash: hash })).status, 400, 'a non-number choice is refused');
+  eq((await post(ans, { choice: 2 })).status, 400, 'a missing hash is refused');
+  eq((await post('/api/sessions/nowhere/answer', { choice: 1, promptHash: hash })).status, 404, 'an unknown session is refused');
+  screen = { status: 'idle', lines: PROMPT };
+  eq((await post(ans, { choice: 1, promptHash: hash })).status, 409, 'a session not in attention is refused');
+  screen = { status: 'attention', lines: ['Proceed?', 'Type a name:'] };
+  eq((await post(ans, { choice: 1, promptHash: promptHash('Proceed?\nType a name:') })).status, 409, 'a prompt without numbers is refused');
+  eq(sent, [], 'nothing was typed by any refusal');
+  screen = { status: 'attention', lines: PROMPT };
+  eq((await post(ans, { choice: 2, promptHash: hash })).body, { ok: true, choice: 2 }, 'a matching answer goes through');
+  eq(sent, [['acme-api', '2']], 'exactly the chosen digit was typed');
+
+  // Quota: status-line files matched to accounts by config dir; stale ones hidden.
+  const qdir = join(d.root, 'quota-check');
+  mkdirSync(qdir, { recursive: true });
+  const nowMs = Date.now();
+  const qfile = (name, dirOf, at, five = 40) => writeFileSync(join(qdir, name), JSON.stringify({
+    config_dir: dirOf, written_at: at,
+    rate_limits: { five_hour: { used_percentage: five, resets_at: Math.floor(nowMs / 1000) + 3600 }, seven_day: { used_percentage: 10.55, resets_at: Math.floor(nowMs / 1000) + 86400 } },
+  }));
+  qfile('a.json', d.accounts[0].configDir, nowMs - 60_000);
+  qfile('b.json', d.accounts[1].configDir + '/', nowMs - 30 * 60_000);
+  writeFileSync(join(qdir, 'junk.json'), '{not json');
+  const accts = d.accounts.map(a => ({ name: a.name, configDir: a.configDir }));
+  const q = quotaByAccount(qdir, accts, { home: d.home, now: nowMs });
+  eq(Object.keys(q), [d.accounts[0].name], 'only the fresh, valid file counts');
+  eq([q[d.accounts[0].name].five.pct, q[d.accounts[0].name].week.pct], [40, 10.6], 'percentages are read');
+  eq(quotaByAccount(null, accts, { home: d.home }), null, 'no folder, no quota');
+  eq(quotaByAccount(join(qdir, 'missing'), accts, { home: d.home }), null, 'a missing folder, no quota');
+  qfile('b.json', d.accounts[1].configDir + '/', nowMs);
+  eq(Object.keys(quotaByAccount(qdir, accts, { home: d.home, now: nowMs })).length, 2, 'a trailing slash still matches');
+  const viaApi = createRoutes({ ...ctx, loadConfig: async () => ({ roots: ['~/projects'], usage: { quotaDir: qdir } }) });
+  ok((await viaApi.quota())?.[d.accounts[0].name], 'the routes read usage.quotaDir');
 
   console.log(`check-history: ${checks} checks passed`);
 } finally {

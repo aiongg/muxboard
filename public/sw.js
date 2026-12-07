@@ -22,7 +22,7 @@ const SHELL = [
   '/js/sheets.mjs',
   '/js/shell.mjs',
   '/js/state.mjs',
-  '/js/today.mjs',
+  '/js/today.mjs', '/js/needs.mjs', '/js/quota.mjs',
   '/js/update.mjs',
   '/js/usage.mjs',
   '/js/util.mjs',

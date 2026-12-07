@@ -13,7 +13,7 @@
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, extname, basename } from 'node:path';
 import { createRoutes } from '../lib/routes.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
@@ -276,10 +276,40 @@ function demoJournal() {
 }
 demoJournal();
 
+// Invented plan quota in the status-line file shape lib/quota.mjs reads,
+// rewritten every minute so the readings never go stale.
+const QUOTA_DIR = join(history.root, 'quota');
+CONFIG.usage = { quotaDir: QUOTA_DIR };
+function writeQuota() {
+  mkdirSync(QUOTA_DIR, { recursive: true });
+  const readings = { a: [88, 41], b: [23, 62] };
+  const now = Date.now();
+  for (const a of history.accounts) {
+    const r = readings[a.name];
+    if (!r) continue;
+    writeFileSync(join(QUOTA_DIR, `${a.name}.json`), JSON.stringify({
+      config_dir: a.configDir, written_at: now,
+      rate_limits: {
+        five_hour: { used_percentage: r[0], resets_at: Math.floor((now + 95 * 60_000) / 1000) },
+        seven_day: { used_percentage: r[1], resets_at: Math.floor((now + 3 * 86_400_000) / 1000) },
+      },
+    }));
+  }
+}
+writeQuota();
+setInterval(writeQuota, 60_000).unref();
+
 const historyRoutes = createRoutes({
   home: history.home,
   stateDir: history.root,
   pendingPrompt: async name => (SESSIONS.find(x => x.name === name)?.peek ?? []).join('\n'),
+  // Answering only moves the invented session on; nothing is typed anywhere.
+  sendChoice: async (name, digit) => {
+    const s = SESSIONS.find(x => x.name === name);
+    if (!s) return;
+    s.status = 'working';
+    s.peek = [...s.peek.filter(l => !/^\s*(?:❯\s*)?\d+\.\s/.test(l)), '', `● Option ${digit} chosen — continuing.`, '', '✻ Working… (esc to interrupt)'];
+  },
   historyDir: history.historyDir,
   historyEnv: history.historyEnv,
   loadConfig: async () => CONFIG,
@@ -311,7 +341,7 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const { pathname } = url;
 
-  if (pathname === '/api/state') return send(res, 200, state());
+  if (pathname === '/api/state') return send(res, 200, { ...state(), quota: await historyRoutes.quota() });
   if (pathname === '/api/config' && req.method === 'PUT') {
     const body = await readJson(req);
     const labels = body.accounts?.labels || {};

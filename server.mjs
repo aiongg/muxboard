@@ -203,7 +203,18 @@ function normalizeConfig(raw) {
     warmHandoff: cleanWarmHandoff(raw?.warmHandoff),
     accounts: cleanAccounts(raw?.accounts),
     projects: cleanProjects(raw?.projects),
+    usage: cleanUsage(raw?.usage),
   };
+}
+
+// Set only in the config file on disk (saveConfig keeps the stored value):
+// quotaDir names the folder of status-line files lib/quota.mjs reads, prices
+// overrides lib/prices.mjs.
+function cleanUsage(raw) {
+  const out = {};
+  if (typeof raw?.quotaDir === 'string' && raw.quotaDir.trim() && raw.quotaDir.length <= 400) out.quotaDir = raw.quotaDir.trim();
+  if (raw?.prices && typeof raw.prices === 'object' && !Array.isArray(raw.prices)) out.prices = raw.prices;
+  return out;
 }
 
 // Pinned projects are project keys (the folder, ~ for home), shown in the
@@ -277,6 +288,7 @@ async function saveConfig(raw) {
   const { list, use, dir, add } = cleanAccounts(stored?.accounts);
   cfg.accounts = { ...cfg.accounts, list, use, dir, add };
   if (raw?.projects === undefined) cfg.projects = cleanProjects(stored?.projects);
+  cfg.usage = cleanUsage(stored?.usage);
   for (const r of cfg.roots) expandDir(r); // same $HOME rule as session dirs
   configCache = cfg;
   await mkdir(CONFIG_DIR, { recursive: true });
@@ -1032,6 +1044,14 @@ async function sendKeys(name, { kind, key, text }) {
   await tmux('send-keys', '-t', target, 'Enter');
 }
 
+// One digit, no Enter: the numbered dialogs act on the key itself. Only the
+// answer route calls this, after it has matched the prompt (lib/answer.mjs).
+async function sendChoice(name, digit) {
+  if (!/^[1-9]$/.test(digit)) throw httpError(400, 'choice must be one digit');
+  const res = await tmux('send-keys', '-t', `=${name}:`, '-l', '--', digit);
+  if (!res.ok) throw httpError(404, res.err);
+}
+
 // --------------------------------------------------------------- rollover
 
 // Claude Code maintains ~/.claude/sessions/<pid>.json for each running
@@ -1721,6 +1741,7 @@ const historyRoutes = createRoutes({
   peek,
   conversationOf,
   pendingPrompt,
+  sendChoice,
   stateDir: STATE_DIR,
   // Named accounts first, then the homes of live sessions' accounts.
   accountHomes: async () => {
@@ -1829,6 +1850,7 @@ const server = createServer(async (req, res) => {
         folders: await listFolders(sessions, cfg),
         restore: await restoreOffer(tmuxRunning, sessions),
         config: cfg,
+        quota: await historyRoutes.quota().catch(() => null),
         auth: { enabled: !!auth },
         // available: the account tool works, so the accounts tab is shown.
         accounts: {

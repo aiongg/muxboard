@@ -102,6 +102,15 @@ simultaneously:
 - **Offline screen** — the shell is cached by a service worker, so with the VPN
   off the app still opens, says so, and reconnects by itself.
 
+### Answering prompts from Today
+
+A session waiting on a permission prompt with numbered choices shows a card on
+Today and on its project page, with one button per choice. A button sends only
+that digit. The server first reads the session's screen again and refuses
+unless the session still waits on you, the prompt text is the one the card
+showed (compared by hash) and the choice is one of its numbers. Prompts
+without numbered choices only offer **open**; there is no free-text answer.
+
 ## Command line
 
 `bin/muxboard.mjs` (installed as `muxboard` by `npm link`, or symlink it onto
@@ -367,7 +376,8 @@ by hand:
     "add": ["~/bin/accounts", "add", "{name}"],
     "labels": { "work": "Work (max)" }
   },
-  "projects": { "pinned": ["~/projects/acme-api"] }
+  "projects": { "pinned": ["~/projects/acme-api"] },
+  "usage": { "quotaDir": "~/.local/state/claude-quota" }
 }
 ```
 
@@ -415,6 +425,24 @@ by hand:
 - **`projects`** — `pinned` lists the projects pinned in the menu's project
   finder (at most 20), as project folders with `~` for home. The app's star
   buttons edit it, so the pins are the same on every device.
+- **`usage`** — optional, read from the config file only (saving settings from
+  the app keeps the stored value). `quotaDir` turns on plan quota: a folder of
+  `*.json` files, one per account, each in the shape of what Claude Code's
+  status line receives, written by a status-line script of yours:
+
+  ```json
+  { "config_dir": "~/.claude-work", "written_at": 1767225600,
+    "rate_limits": { "five_hour": { "used_percentage": 23, "resets_at": 1767243600 },
+                     "seven_day": { "used_percentage": 62, "resets_at": 1767484800 } } }
+  ```
+
+  `config_dir` is the account's `CLAUDE_CONFIG_DIR` (the default account's is
+  `~/.claude`); it is matched to Muxboard's accounts by that folder.
+  `written_at` is epoch seconds, epoch milliseconds or an ISO time. A file
+  older than 20 minutes is ignored, so a stopped writer never shows an old
+  number. The 5-hour and weekly percentages then show in the menu, on Today
+  and on the account buttons of "new session here". Without `quotaDir` nothing
+  of this appears. `usage.prices` overrides the price table of the Usage page.
 
 Environment overrides:
 

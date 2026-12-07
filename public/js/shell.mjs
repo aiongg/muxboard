@@ -1,7 +1,7 @@
 // The frame around the pages: the nav (a drawer on a phone, a side column that
 // collapses to icons on a desktop), the app bar title and page switching.
 
-import { renderAccountSettings } from './accounts.mjs';
+import { acctLabel, renderAccountSettings } from './accounts.mjs';
 import { boxLevel, renderBoxPage } from './box.mjs';
 import { openHistoryPage } from './history.mjs';
 import { openProject } from './project.mjs';
@@ -12,8 +12,9 @@ import { openSearch } from './search.mjs';
 import { openSettingsPage } from './settings.mjs';
 import { openToday } from './today.mjs';
 import { openUsage } from './usage.mjs';
+import { quotaText } from './quota.mjs';
 import { state } from './state.mjs';
-import { $, fmtGB, wide } from './util.mjs';
+import { $, esc, fmtGB, wide } from './util.mjs';
 
 const appEl = $('#app');
 const navEl = $('#nav');
@@ -113,6 +114,11 @@ export function renderNav() {
   dot.hidden = !need;
   dot.title = need ? `${need} need${need > 1 ? '' : 's'} you` : '';
   $('#navAccounts').hidden = !state.accounts?.available;
+  const quota = $('#navQuota');
+  const names = Object.keys(state.quota || {});
+  const qHtml = names.map(n => `<div class="nq"><span class="nq-name">${esc(acctLabel(n))}</span>${quotaText(n)}</div>`).join('');
+  quota.hidden = !names.length;
+  if (quota.innerHTML !== qHtml) quota.innerHTML = `<p class="nav-grp">Plan quota</p>${qHtml}`;
 
   const box = state.box;
   const boxN = $('#navBoxN');

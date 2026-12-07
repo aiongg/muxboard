@@ -10,6 +10,8 @@ import { accountsShown, acctLabel } from './accounts.mjs';
 import { api } from './api.mjs';
 import { boxLevel } from './box.mjs';
 import { timelineHtml } from './charts.mjs';
+import { ANSWERED, needCard } from './needs.mjs';
+import { quotaText } from './quota.mjs';
 import { page } from './router.mjs';
 import { state } from './state.mjs';
 import { $, age, esc, fmtDur, fmtGB, fmtTokens } from './util.mjs';
@@ -76,21 +78,6 @@ function statusDots(names) {
   return dots.join('');
 }
 
-function needCard(n) {
-  const acct = n.account && accountsShown() ? `<span class="badge acct">${esc(acctLabel(n.account))}</span>` : '';
-  const proj = n.project && n.project.folder !== n.name ? `<a class="td-proj" href="#/p/${esc(encodeURIComponent(n.project.key))}">${esc(n.project.folder)}</a>` : '';
-  const lines = (n.prompt || '').split('\n').filter(l => l.trim()).slice(-5).join('\n');
-  return `<div class="td-need">
-    <div class="td-need-top">
-      <span class="status attention"></span>
-      <b class="td-need-name">${esc(n.name)}</b>${acct}${proj}
-      <span class="td-need-wait" title="waiting">${esc(age(n.since))}</span>
-      <a class="btn small td-open" href="#/live/${esc(encodeURIComponent(n.name))}">open</a>
-    </div>
-    ${lines ? `<pre class="td-prompt">${esc(lines)}</pre>` : ''}
-  </div>`;
-}
-
 function projectRow(p) {
   return `<a class="td-prow" href="#/p/${esc(encodeURIComponent(p.key))}">
     <span class="td-pname" title="${esc(p.key)}">${esc(p.folder)}</span>
@@ -114,6 +101,14 @@ function convRow(c) {
     </span>
     <span class="td-ctok">${fmtTokens(c.tokens)}</span>
   </a>`;
+}
+
+// Each account's plan quota, when the server has a quota folder.
+function quotaLine() {
+  const names = Object.keys(state?.quota || {});
+  if (!names.length) return '';
+  const label = name => (accountsShown() ? `${esc(acctLabel(name))} ` : '');
+  return `<span class="td-quota">${names.map(n => `<span class="td-q">${label(n)}${quotaText(n)}</span>`).join('')}</span>`;
 }
 
 function boxLine() {
@@ -141,7 +136,7 @@ function draw() {
     <header class="td-head">
       <div>
         <h2 class="td-date">${esc(dateLabel(d.day))}</h2>
-        <p class="td-sub"><span class="td-boxline">${isToday ? boxLine() : ''}</span></p>
+        <p class="td-sub"><span class="td-boxline">${isToday ? boxLine() : ''}</span>${isToday ? quotaLine() : ''}</p>
       </div>
     </header>
     ${needs.length ? `<section class="td-needs" aria-label="Needs you">
@@ -169,8 +164,13 @@ function draw() {
 function drawLive() {
   const box = pageEl.querySelector('.td-boxline');
   if (box && data.day === data.today) box.innerHTML = boxLine();
+  const q = pageEl.querySelector('.td-quota');
+  if (q && data.day === data.today) q.outerHTML = quotaLine() || '<span class="td-quota"></span>';
   for (const el of pageEl.querySelectorAll('.td-pdots')) {
     const html = statusDots(el.dataset.live.split('\n').filter(Boolean));
     if (el.innerHTML !== html) el.innerHTML = html;
   }
 }
+
+// After an answer the session needs a moment to move on before the list is true again.
+document.addEventListener(ANSWERED, () => { if (page === 'today') setTimeout(() => { if (page === 'today') load(); }, 1500); });

@@ -4,6 +4,7 @@
 // because resuming a large context costs a full cache write.
 
 import { accountsShown, acctLabel } from './accounts.mjs';
+import { quotaText } from './quota.mjs';
 import { api, toast } from './api.mjs';
 import { closeSheets, openSheet } from './sheets.mjs';
 import { conf, poll, state } from './state.mjs';
@@ -101,7 +102,7 @@ function draw() {
   const acct = accountsShown() && names.length ? `
     <p class="ns-label">Account</p>
     <div class="ns-chips">${names.map(n =>
-      chip(f.account === n, `data-account="${esc(n)}"`, esc(acctLabel(n)) + (loggedOut(n) ? ' · logged out' : ''), loggedOut(n))).join('')}</div>` : '';
+      chip(f.account === n, `data-account="${esc(n)}"`, esc(acctLabel(n)) + (quotaText(n) ? ` <span class="ns-q">${quotaText(n)}</span>` : '') + (loggedOut(n) ? ' · logged out' : ''), loggedOut(n))).join('')}</div>` : '';
   const effort = `
     <p class="ns-label">Effort</p>
     <div class="ns-chips">${EFFORTS.map(e => chip(f.effort === e, `data-effort="${e}"`, e)).join('')}</div>`;
