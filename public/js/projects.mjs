@@ -14,6 +14,7 @@ const RECENT = 5;
 
 let projects = null;   // the last list, most recently active first
 let historyInfo = null;
+let rootKeys = [];     // the configured roots, as keys
 let loadedAt = 0;
 let loading = null;
 let listedNames = '';  // the live sessions that list was built with
@@ -37,6 +38,7 @@ export function loadProjects({ maxAge = 60_000 } = {}) {
     .then(d => {
       projects = d.projects || [];
       historyInfo = d.history || null;
+      rootKeys = d.roots || [];
       loadedAt = Date.now();
       listedNames = names;
       renderFinder();
@@ -80,7 +82,7 @@ const findInput = $('#findInput');
 let finderHTML = '';
 
 function finderItem(key, p, pinned) {
-  const name = p?.name || baseName(key);
+  const name = p?.folder || baseName(key);
   const on = page === 'project' && projectKey === key;
   return `<a class="navi pj${on ? ' on' : ''}" href="#/p/${esc(encodeURIComponent(key))}" title="${esc(key)}"${on ? ' aria-current="page"' : ''}>
     <span class="pj-ini" aria-hidden="true">${esc(initials(name))}</span>
@@ -89,7 +91,7 @@ function finderItem(key, p, pinned) {
 }
 
 // The name, or the whole path once the filter holds a slash.
-const matches = (p, q) => (q.includes('/') ? p.key : p.name).toLowerCase().includes(q);
+const matches = (p, q) => (q.includes('/') ? p.key : p.folder || p.name).toLowerCase().includes(q);
 
 // Rewritten only when its HTML changes, so a poll never moves a link under a
 // finger. Also checks whether the live sessions changed since the list was
@@ -109,7 +111,7 @@ export function renderFinder() {
     html = `<div class="pj-hits">${html}</div>`;
   } else {
     const pins = pinned.map(k => finderItem(k, projectOf(k), true)).join('');
-    const recent = (projects || []).filter(p => p.lastActivity && !pinned.includes(p.key)).slice(0, RECENT);
+    const recent = (projects || []).filter(p => p.lastActivity && p.inRoots && !pinned.includes(p.key)).slice(0, RECENT);
     html = (pins ? `<div class="pj-pinned"><p class="nav-grp">Pinned</p>${pins}</div>` : '') +
       (recent.length ? `<div class="pj-recent"><p class="nav-grp">Recent</p>${recent.map(p => finderItem(p.key, p, false)).join('')}</div>` : '') +
       `<a class="navi more${page === 'projects' ? ' on' : ''}" href="#/projects" title="All projects">
@@ -154,6 +156,91 @@ export function starButton(key, name) {
     aria-label="${on ? 'Unpin' : 'Pin'} ${esc(name)}" title="${on ? 'Pinned: tap to unpin' : 'Pin to the menu'}">
     <svg class="ic sm"><use href="#i-star"/></svg></button>`;
 }
+// ---- browse modes: Recent, A-Z, Folders ----
+
+const MODES = [['recent', 'Recent'], ['az', 'A–Z'], ['folders', 'Folders']];
+const loadMode = () => { try { const m = localStorage.getItem('muxboard.pjmode'); return MODES.some(x => x[0] === m) ? m : 'recent'; } catch { return 'recent'; } };
+let mode = loadMode();
+const openState = new Map(); // node key → expanded, for the Other folders section and tree folders
+
+const isOpen = (k, dflt) => (openState.has(k) ? openState.get(k) : dflt);
+
+function projectRow(p) {
+  return `
+    <div class="pj-row">
+      ${starButton(p.key, p.folder)}
+      <a class="pj-main" href="#/p/${esc(encodeURIComponent(p.key))}">
+        <span class="pj-name">${esc(p.folder)}</span>
+        <span class="pj-key"><bdi>${esc(p.key)}${p.git ? '' : ' · folder'}${p.exists ? '' : ' · gone'}</bdi></span>
+      </a>
+      <span class="pj-live">${p.live ? `${liveDots(p)}<span>${p.live} live</span>` : ''}</span>
+      <span class="pj-when">${p.lastActivity ? `${esc(age(p.lastActivity))} ago` : 'no activity'}</span>
+      <span class="pj-tok" title="tokens today">${p.tokensToday ? `${fmtTokens(p.tokensToday)} today` : ''}</span>
+    </div>`;
+}
+
+// ---- folder tree ----
+
+// Segments from a root (or the top of an absolute path) down to a project.
+function segments(p, roots) {
+  const root = roots.filter(r => p.key.startsWith(r + '/')).sort((a, b) => a.length - b.length)[0];
+  const segs = [];
+  let cum, rest;
+  if (root) { cum = root; rest = p.key.slice(root.length + 1); segs.push({ label: root, key: root }); }
+  else if (p.key.startsWith('~')) { cum = '~'; rest = p.key.slice(2); segs.push({ label: '~', key: '~' }); }
+  else { cum = ''; rest = p.key.slice(1); }
+  for (const part of rest.split('/').filter(Boolean)) {
+    cum += '/' + part;
+    segs.push({ label: part, key: cum });
+  }
+  return segs;
+}
+
+function buildTree(list, roots) {
+  const top = new Map();
+  for (const p of list) {
+    let level = top, node = null;
+    for (const sg of segments(p, roots)) {
+      node = level.get(sg.key);
+      if (!node) { node = { key: sg.key, label: sg.label, project: null, kids: new Map() }; level.set(sg.key, node); }
+      level = node.kids;
+    }
+    if (node) node.project = p;
+  }
+  return top;
+}
+
+const countProjects = n => (n.project ? 1 : 0) + [...n.kids.values()].reduce((t, k) => t + countProjects(k), 0);
+const sortNodes = nodes => [...nodes].sort((a, b) => a.label.localeCompare(b.label));
+
+// A folder with no project of its own and one folder-only child shows as one row.
+function squash(n) {
+  while (!n.project && n.kids.size === 1) {
+    const k = [...n.kids.values()][0];
+    if (k.project || k.kids.size === 0) break;
+    n = { ...k, label: `${n.label}/${k.label}` };
+  }
+  return n;
+}
+
+function nodeHTML(node, depth, topOpen) {
+  const n = depth ? squash(node) : node;
+  const kids = sortNodes(n.kids.values());
+  const open = kids.length ? isOpen(n.key, depth === 0 && topOpen) : false;
+  const chev = kids.length
+    ? `<button class="pj-chev${open ? ' open' : ''}" data-node="${esc(n.key)}" data-open="${open}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(n.label)}"><svg class="ic sm"><use href="#i-chevron-right"/></svg></button>`
+    : '<span class="pj-chev-sp"></span>';
+  const body = n.project
+    ? projectRow(n.project)
+    : `<div class="pj-folder"><svg class="ic sm"><use href="#i-folder"/></svg><span class="pj-fname" dir="auto">${esc(n.label)}</span><span class="pj-fcount">${countProjects(n)}</span></div>`;
+  return `<div class="pj-tr" style="--d:${depth}">${chev}${body}</div>` +
+    (open ? kids.map(k => nodeHTML(k, depth + 1, topOpen)).join('') : '');
+}
+
+function treeHTML(list, roots) {
+  return sortNodes(buildTree(list, roots).values()).map(n => nodeHTML(n, 0, true)).join('');
+}
+
 let indexHTML = '';
 export function renderIndex(error) {
   if (!projects) {
@@ -163,24 +250,57 @@ export function renderIndex(error) {
   }
   const note = historyInfo && !historyInfo.available
     ? `<p class="set-hint pj-note">History is unavailable (${esc(historyInfo.reason || 'no index')}), so only live and root folders are listed.</p>` : '';
-  const rows = projects.map(p => `
-    <div class="pj-row">
-      ${starButton(p.key, p.name)}
-      <a class="pj-main" href="#/p/${esc(encodeURIComponent(p.key))}">
-        <span class="pj-name">${esc(p.name)}</span>
-        <span class="pj-key">${esc(p.key)}${p.git ? '' : ' · folder'}${p.exists ? '' : ' · gone'}</span>
-      </a>
-      <span class="pj-live">${p.live ? `${liveDots(p)}<span>${p.live} live</span>` : ''}</span>
-      <span class="pj-when">${p.lastActivity ? `${esc(age(p.lastActivity))} ago` : 'no activity'}</span>
-      <span class="pj-tok" title="tokens today">${p.tokensToday ? `${fmtTokens(p.tokensToday)} today` : ''}</span>
-    </div>`).join('');
-  const html = `${note}
-    <p class="pj-count">${projects.length} project${projects.length === 1 ? '' : 's'}, most recently active first</p>
-    <div class="pj-rows">${rows || '<p class="set-hint">No projects yet.</p>'}</div>`;
+  const pinned = pinnedKeys();
+  const shown = projects.filter(p => p.inRoots || pinned.includes(p.key));
+  const other = projects.filter(p => !p.inRoots && !pinned.includes(p.key));
+  const modes = `<div class="segments pj-modes" role="group" aria-label="Browse projects">${MODES.map(([m, label]) =>
+    `<button class="seg${m === mode ? ' on' : ''}" data-pjmode="${m}" aria-pressed="${m === mode}">${label}</button>`).join('')}</div>`;
+  let body;
+  let count = `${shown.length} project${shown.length === 1 ? '' : 's'}`;
+  if (mode === 'folders') {
+    const otherOpen = isOpen('other', false);
+    body = treeHTML(shown, rootKeys);
+    if (other.length) {
+      body += `<div class="pj-tr pj-otherhead"><button class="pj-chev${otherOpen ? ' open' : ''}" data-node="other" data-open="${otherOpen}" aria-expanded="${otherOpen}" aria-label="Other folders"><svg class="ic sm"><use href="#i-chevron-right"/></svg></button>
+        <div class="pj-folder"><span class="pj-fname">Other folders</span><span class="pj-fcount">${other.length}</span></div></div>` +
+        (otherOpen ? sortNodes(buildTree(other, []).values()).map(n => nodeHTML(n, 1, false)).join('') : '');
+    }
+    count += ', by folder';
+  } else {
+    const sorted = mode === 'az'
+      ? (l => [...l].sort((a, b) => a.folder.localeCompare(b.folder, undefined, { sensitivity: 'base' }) || a.key.localeCompare(b.key)))
+      : (l => l);
+    body = sorted(shown).map(projectRow).join('');
+    if (other.length) {
+      const otherOpen = isOpen('other', false);
+      body += `<div class="pj-tr pj-otherhead"><button class="pj-chev${otherOpen ? ' open' : ''}" data-node="other" data-open="${otherOpen}" aria-expanded="${otherOpen}" aria-label="Other folders"><svg class="ic sm"><use href="#i-chevron-right"/></svg></button>
+        <div class="pj-folder"><span class="pj-fname">Other folders</span><span class="pj-fcount">${other.length}</span></div></div>` +
+        (otherOpen ? sorted(other).map(projectRow).join('') : '');
+    }
+    count += mode === 'az' ? ', A–Z' : ', most recently active first';
+  }
+  const html = `${note}${modes}
+    <p class="pj-count">${count}</p>
+    <div class="pj-rows">${body || '<p class="set-hint">No projects yet.</p>'}</div>`;
   if (html === indexHTML) return;
   indexHTML = html;
   indexEl.innerHTML = html;
 }
+
+indexEl.addEventListener('click', e => {
+  const m = e.target.closest('[data-pjmode]');
+  if (m) {
+    mode = m.dataset.pjmode;
+    try { localStorage.setItem('muxboard.pjmode', mode); } catch { /* private window */ }
+    renderIndex();
+    return;
+  }
+  const c = e.target.closest('[data-node]');
+  if (c) {
+    openState.set(c.dataset.node, c.dataset.open !== 'true');
+    renderIndex();
+  }
+});
 
 // Stars anywhere on a page pin and unpin.
 document.addEventListener('click', e => {

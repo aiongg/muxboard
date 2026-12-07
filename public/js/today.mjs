@@ -78,7 +78,7 @@ function statusDots(names) {
 
 function needCard(n) {
   const acct = n.account && accountsShown() ? `<span class="badge acct">${esc(acctLabel(n.account))}</span>` : '';
-  const proj = n.project && n.project.name !== n.name ? `<a class="td-proj" href="#/p/${esc(encodeURIComponent(n.project.key))}">${esc(n.project.name)}</a>` : '';
+  const proj = n.project && n.project.folder !== n.name ? `<a class="td-proj" href="#/p/${esc(encodeURIComponent(n.project.key))}">${esc(n.project.folder)}</a>` : '';
   const lines = (n.prompt || '').split('\n').filter(l => l.trim()).slice(-5).join('\n');
   return `<div class="td-need">
     <div class="td-need-top">
@@ -93,7 +93,7 @@ function needCard(n) {
 
 function projectRow(p) {
   return `<a class="td-prow" href="#/p/${esc(encodeURIComponent(p.key))}">
-    <span class="td-pname">${esc(p.name)}</span>
+    <span class="td-pname" title="${esc(p.key)}">${esc(p.folder)}</span>
     <span class="td-pdots" data-live="${esc((p.sessions || []).join('\n'))}">${statusDots(p.sessions || [])}</span>
     <span class="td-pwhen">${p.live ? 'now' : esc(age(p.lastActivity))}</span>
     <span class="td-ptok" title="tokens today">${p.tokensToday ? fmtTokens(p.tokensToday) : ''}</span>
@@ -107,7 +107,7 @@ function convRow(c) {
     <span class="status ${live ? esc(live.status) : 'ended'}"></span>
     <span class="td-ctitle">${esc(c.title || 'Untitled conversation')}</span>
     <span class="td-cmeta">
-      <span class="td-cproj">${esc(c.project?.name || '')}</span>
+      <span class="td-cproj">${esc(c.project?.folder || '')}</span>
       <span class="td-cacct">${accts}</span>
       <span class="td-cwhen">${esc(c.end ? age(c.end) + ' ago' : '')}</span>
       <span class="td-cdur">${esc(fmtDur(c.duration))}</span>
