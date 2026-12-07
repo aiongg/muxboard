@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Behaviour test for history/index.py: what gets indexed, redaction,
-incremental reads, a slimmed rewrite, the exclude list, the embedding queue
-and hybrid rank fusion (with a stand-in for the model).
+incremental reads, a slimmed rewrite, the exclude list, the embedding queue,
+hybrid rank fusion (with a stand-in for the model), per-call usage and file
+facts, the schema 1 migration, and embed.py's orphan guard.
 
     python3 history/test_index.py
 """
+import contextlib
+import gc
+import io
 import json
 import os
 import shutil
@@ -20,6 +24,8 @@ os.environ["CLAUDE_CONFIG_DIR"] = os.path.join(tmp, "claude")
 os.environ["XDG_DATA_HOME"] = os.path.join(tmp, "data")
 os.environ["XDG_CONFIG_HOME"] = os.path.join(tmp, "config")
 os.environ.pop("MUXBOARD_HISTORY_DIR", None)
+os.environ["TZ"] = "UTC"  # usage_daily days are local dates
+time.tzset()
 
 sys.path.insert(0, HERE)
 import index as ti  # noqa: E402
@@ -147,6 +153,170 @@ try:
                         " WHERE f.agent_id IS NOT NULL").fetchone()[0]
     hits, _ = ti.search(db, "walrus rotate", mode="hybrid", rank_vec=lambda *a: [(quokka, 0.9)])
     assert [h["ref"].split(":")[0] for h in hits] == [SID, "abc123def"]
+
+    db.rollback()  # the queue check above left a write open
+
+    # Usage: one row per API request, from records that repeat its requestId.
+    SID2 = "66666666-7777-8888-9999-000000000000"
+
+    def call(rid, model, out, blocks, ts, ws=0, **extra):
+        r = {"parentUuid": None, "isSidechain": False, "type": "assistant", "uuid": f"c-{rid}-{out}",
+             "timestamp": ts, "cwd": "/work/usage", "sessionId": SID2, "requestId": rid, "gitBranch": "feat-y",
+             "message": {"model": model, "id": "msg_" + rid, "role": "assistant", "content": blocks,
+                         "usage": {"input_tokens": 3, "output_tokens": out, "cache_read_input_tokens": 100,
+                                   "cache_creation_input_tokens": 50,
+                                   "cache_creation": {"ephemeral_5m_input_tokens": 0,
+                                                      "ephemeral_1h_input_tokens": 50},
+                                   "server_tool_use": {"web_search_requests": ws}}}}
+        r.update(extra)
+        if rid.startswith("no-request-id"):
+            del r["requestId"]
+        return dumps(r)
+
+    def tool(name):
+        return [{"type": "tool_use", "id": "t", "name": name, "input": {}}]
+
+    def owner(acct):
+        return dumps({"type": "session-owner", "accountUuid": acct, "sessionId": SID2})
+
+    pr = {"type": "pr-link", "sessionId": SID2, "prNumber": 7, "prUrl": "https://example.com/o/r/pull/7",
+          "prRepository": "o/r"}
+    ulines = [
+        owner("acct-a"),
+        rec("user", "Plan the heron migration", cwd="/work/usage", sessionId=SID2, gitBranch="feat-x"),
+        call("r1", "model-one", 5, [{"type": "text", "text": "Heron plan follows."}], "2026-11-02T09:00:00Z"),
+        call("r1", "model-one", 7, tool("Bash"), "2026-11-02T09:00:01Z"),
+        call("r1", "model-one", 8, tool("Bash"), "2026-11-02T09:00:02Z"),
+        # The second read starts here, in the middle of request r1.
+        call("r1", "model-one", 9, tool("Read"), "2026-11-02T09:00:03Z"),
+        owner("acct-b"),
+        dumps(pr), dumps(pr), dumps(dict(pr, prNumber=8, prUrl="https://example.com/o/r/pull/8")),
+        dumps({"type": "derived-from", "v": 1, "sessionId": SID2,
+               "sessions": [{"type": "claude_code_session", "id": "old-session", "via": "clear"}]}),
+        dumps({"parentUuid": None, "type": "system", "subtype": "compact_boundary",
+               "timestamp": "2026-11-02T10:00:00Z", "compactMetadata": {"trigger": "auto", "preTokens": 150000}}),
+        dumps({"parentUuid": None, "type": "system", "subtype": "turn_duration", "durationMs": 5}),
+        call("r2", "model-two", 4, [{"type": "text", "text": "sidechain egret notes"}], "2026-11-02T10:01:00Z",
+             isSidechain=True),
+        call("r3", "<synthetic>", 0, [{"type": "text", "text": "API error"}], "2026-11-02T10:02:00Z"),
+        call("no-request-id", "model-three", 6, tool("WebSearch"), "2026-11-03T08:00:00Z", ws=2),
+        rec("user", "Second heron question", cwd="/work/usage", sessionId=SID2),
+    ]
+    umain = os.path.join(projects, "-work-usage", SID2 + ".jsonl")
+    usub = os.path.join(projects, "-work-usage", SID2, "subagents", "agent-sub999.jsonl")
+    write(umain, ulines[:5])
+    write(usub, [call("s1", "model-two", 2, tool("Grep"), "2026-11-02T09:30:00Z", isSidechain=True)])
+    ti.cmd_update(Args())
+    with open(umain, "a") as f:
+        f.write("".join(x + "\n" for x in ulines[5:]))
+    ti.cmd_update(Args())
+
+    db = sqlite3.connect(ti.DB_PATH)
+    db.row_factory = sqlite3.Row
+    fm = db.execute("SELECT * FROM files WHERE path=?", (umain,)).fetchone()
+    assert (fm["account_uuid"], fm["git_branch"], fm["turns"], fm["model"]) == ("acct-b", "feat-y", 2, "model-three")
+    assert json.loads(fm["prs"]) == [{"n": 7, "url": "https://example.com/o/r/pull/7", "repo": "o/r"},
+                                     {"n": 8, "url": "https://example.com/o/r/pull/8", "repo": "o/r"}]
+    assert json.loads(fm["derived_from"]) == [{"id": "old-session", "via": "clear"}]
+    assert json.loads(fm["compactions"]) == [{"ts": "2026-11-02T10:00:00Z", "pre_tokens": 150000}]
+    calls = {r["request_id"]: r for r in db.execute("SELECT * FROM calls WHERE file_id=?", (fm["id"],))}
+    assert set(calls) == {"r1", "r2", "msg_no-request-id"}, "repeats not merged or synthetic counted"
+    r1 = calls["r1"]
+    assert (r1["output"], r1["input"], r1["cache_read"], r1["cache_write_5m"], r1["cache_write_1h"]) == (9, 3, 100, 0, 50)
+    assert r1["account_uuid"] == "acct-a" and r1["ts"] == "2026-11-02T09:00:03Z"
+    assert json.loads(r1["tools"]) == {"Bash": 2, "Read": 1}, "tool counts lost across two reads"
+    assert calls["r2"]["account_uuid"] == "acct-b" and calls["msg_no-request-id"]["web_search"] == 2
+    assert "egret" not in "\n".join(c[2] for c in chunks()), "sidechain text indexed in a main file"
+    daily = [tuple(r) for r in db.execute("SELECT day, model, account_uuid, calls, output FROM usage_daily"
+                                          " WHERE file_id=? ORDER BY day, model", (fm["id"],))]
+    assert daily == [("2026-11-02", "model-one", "acct-a", 1, 9), ("2026-11-02", "model-two", "acct-b", 1, 4),
+                     ("2026-11-03", "model-three", "acct-b", 1, 6)], daily
+    fs = db.execute("SELECT * FROM files WHERE path=?", (usub,)).fetchone()
+    assert fs["agent_id"] == "sub999" and fs["account_uuid"] is None and fs["turns"] == 0
+    assert [tuple(r) for r in db.execute("SELECT request_id, account_uuid, tools FROM calls WHERE file_id=?",
+                                         (fs["id"],))] == [("s1", None, '{"Grep": 1}')]
+
+    def usage():
+        return db.execute("SELECT f.path, c.request_id, c.ts, c.model, c.account_uuid, c.input, c.output,"
+                          " c.cache_read, c.cache_write_5m, c.cache_write_1h, c.web_search, c.tools"
+                          " FROM calls c JOIN files f ON f.id=c.file_id ORDER BY 1, 2").fetchall()
+    before = usage()
+    ti.cmd_update(type("A", (), {"reindex": True, "verbose": False}))
+    assert usage() == before, "incremental and full reads give different calls"
+
+    # Exact cwd filter for search.
+    rdb = ti.connect(readonly=True)
+    assert ti.search(rdb, "heron", cwds=["/work/usage"])[0]
+    assert not ti.search(rdb, "heron", cwds=["/work/demo"])[0]
+    assert not ti.search(rdb, "heron", cwds=[])[0]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ti.cmd_stats(None)
+    assert "4 API requests, 2 accounts" in out.getvalue(), out.getvalue()
+
+    # A schema 1 index after the parser bump: columns and tables added, every
+    # file re-read, chunk text unchanged, vectors kept.
+    snap = chunks()
+    vec_hash = snap[0][3]
+    db.execute("INSERT OR REPLACE INTO embeddings VALUES (?,?,?,?)",
+               (vec_hash, ti.EMBED_MODEL, ti.EMBED_DIM, b"\1" * 4 * ti.EMBED_DIM))
+    for name, _ in ti.FILES_V2_COLUMNS:
+        db.execute(f"ALTER TABLE files DROP COLUMN {name}")
+    db.execute("DROP TABLE calls")
+    db.execute("DROP TABLE usage_daily")
+    db.execute("UPDATE meta SET value='2' WHERE key='parser_version'")
+    db.commit()
+    ti.cmd_update(Args())
+    assert chunks() == snap and usage() == before
+    assert db.execute("SELECT count(*) FROM embeddings WHERE hash=?", (vec_hash,)).fetchone()[0] == 1
+
+    # An interrupted full re-read leaves reindex_in_progress set until a pass completes.
+    real_index_file = ti.index_file
+
+    def failing(*a):
+        raise KeyboardInterrupt
+    ti.index_file = failing
+    try:
+        ti.cmd_update(type("A", (), {"reindex": True, "verbose": False}))
+    except KeyboardInterrupt:
+        pass
+    ti.index_file = real_index_file
+    gc.collect()  # closes the interrupted run's connection and update.lock
+    assert ti.meta_get(db, "reindex_in_progress") is not None
+
+    # embed.py keeps vectors whose chunks are missing while the flag is set.
+    import embed
+    edb = ti.connect()
+    edb.execute("INSERT INTO embeddings VALUES ('orphan', ?, ?, ?)", (ti.EMBED_MODEL, ti.EMBED_DIM, b"\0" * 4))
+    edb.commit()
+    embed.delete_orphans(edb)
+    assert edb.execute("SELECT count(*) FROM embeddings WHERE hash IN ('orphan', ?)", (vec_hash,)).fetchone()[0] == 2
+    ti.cmd_update(Args())
+    assert ti.meta_get(db, "reindex_in_progress") is None and chunks() == snap
+    embed.delete_orphans(edb)
+    assert "orphan" not in [r[0] for r in edb.execute("SELECT hash FROM embeddings")]
+    assert edb.execute("SELECT count(*) FROM embeddings WHERE hash=?", (vec_hash,)).fetchone()[0] == 1
+
+    # A transcript gone from disk keeps its chunks, calls and vector through a parser bump.
+    gone = os.path.join(projects, "-work-usage", "77777777-0000-0000-0000-000000000000.jsonl")
+    write(gone, [rec("user", "Ibis archive question", cwd="/work/usage"),
+                 call("g1", "model-one", 3, [{"type": "text", "text": "Ibis archive answer."}],
+                      "2026-11-04T08:00:00Z")])
+    ti.cmd_update(Args())
+    os.remove(gone)
+    ti.cmd_update(Args())
+    gid, ghash = db.execute("SELECT f.id, c.hash FROM files f JOIN chunks c ON c.file_id=f.id"
+                            " WHERE f.path=? AND f.missing=1", (gone,)).fetchone()
+    edb.execute("INSERT INTO embeddings VALUES (?,?,?,?)", (ghash, ti.EMBED_MODEL, ti.EMBED_DIM, b"\2" * 4))
+    edb.commit()
+    db.execute("UPDATE meta SET value='2' WHERE key='parser_version'")
+    db.commit()
+    ti.cmd_update(Args())
+    embed.delete_orphans(edb)
+    assert db.execute("SELECT count(*) FROM chunks WHERE file_id=? AND hash=?", (gid, ghash)).fetchone()[0] == 1
+    assert [r[0] for r in db.execute("SELECT request_id FROM calls WHERE file_id=?", (gid,))] == ["g1"]
+    assert db.execute("SELECT count(*) FROM usage_daily WHERE file_id=?", (gid,)).fetchone()[0] == 1
+    assert edb.execute("SELECT count(*) FROM embeddings WHERE hash=?", (ghash,)).fetchone()[0] == 1
     print("ok")
 finally:
     shutil.rmtree(tmp)

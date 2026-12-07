@@ -135,9 +135,9 @@ def open_db():
 
 
 def delete_orphans(db):
-    # A full `index.py update` (--reindex or a new PARSER_VERSION) empties
-    # chunks and refills them file by file; deleting orphans meanwhile would
-    # drop vectors it is about to reuse.
+    # A full `index.py update` (--reindex or a new PARSER_VERSION) empties the
+    # chunks of files on disk and refills them file by file; deleting orphans meanwhile, or
+    # after such a run was interrupted, would drop vectors it is about to reuse.
     lock = open(os.path.join(ti.DATA_DIR, "update.lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -145,6 +145,9 @@ def delete_orphans(db):
         log("index update running; orphan vectors left for the next run")
         return
     try:
+        if ti.meta_get(db, "reindex_in_progress") is not None:
+            log("index re-read not finished; orphan vectors left for the next run")
+            return
         n = db.execute("DELETE FROM embeddings WHERE hash NOT IN (SELECT hash FROM chunks)"
                        " OR model != ? OR dim != ?", (ti.EMBED_MODEL, ti.EMBED_DIM)).rowcount
         db.commit()

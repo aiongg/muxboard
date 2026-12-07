@@ -138,7 +138,7 @@ real directory, and `index.py` runs `embed.py rank` in a subprocess for hybrid
 and vec queries, falling back to fts when that fails.
 
 `index.py` owns the SQLite schema (`files`, `chunks`, `chunks_fts`,
-`embeddings`). Existing indexes hold many CPU hours of embeddings, so keep the
+`embeddings`, `calls`, `usage_daily`). Existing indexes hold many CPU hours of embeddings, so keep the
 schema compatible: `SCHEMA_VERSION` changes only with a migration, and
 `PARSER_VERSION` is bumped only when parsing, cleaning, redaction or chunking
 change, since the next update then re-reads every transcript. Vectors key on
@@ -147,10 +147,24 @@ change to rendered chunk text (the `Owner:`/`Claude:` labels included)
 invalidates them, and existing vectors keep the titles `embed_title()` gave
 them when they were computed.
 
+Usage comes from assistant records: one API request is written as several
+records (one per content block) repeating its `requestId` and `usage`, so
+`calls` upserts on `(file_id, request_id)`, keeps the last record's values and
+adds up tool counts, also when a request straddles two incremental reads.
+`usage_daily` is rebuilt per file from its `calls`. The `session-owner`,
+`pr-link`, `derived-from` and `system`/`compact_boundary` records that fill
+the `files` columns are internal Claude Code formats with no documented
+schema: parse every field as optional, and never let one fail a file.
+
 Locks in the data folder, all `flock`: `update.lock` (one update at a time; a
 second exits at once; `embed` skips orphan deletion while it is held, because a
-full update empties `chunks` before refilling it), `embed.lock` (one embed run),
-and `query.lock` (one model load per query at a time). `embed` buffers vectors
+full update empties the chunks of files on disk before refilling them), `embed.lock` (one embed run),
+and `query.lock` (one model load per query at a time). A full update also sets
+`meta.reindex_in_progress` in the transaction that empties the tables and
+clears it only after a complete pass, so an interrupted re-read keeps `embed`
+from deleting the vectors of chunks not yet read back. Rows of transcripts gone
+from disk (`missing=1`) survive a full update with their chunks, calls and
+vectors, because they cannot be read again. `embed` buffers vectors
 and writes them in one short transaction every `COMMIT_EVERY` batches, never
 holding a write transaction across model calls, so `update` is never locked
 out. Excludes live in `~/.config/muxboard/history-exclude`, never in
