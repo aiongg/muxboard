@@ -11,6 +11,7 @@ import { go, liveHash } from './router.mjs';
 import { openSearch } from './search.mjs';
 import { openSettingsPage } from './settings.mjs';
 import { openToday } from './today.mjs';
+import { openUsage } from './usage.mjs';
 import { state } from './state.mjs';
 import { $, fmtGB, wide } from './util.mjs';
 
@@ -24,7 +25,7 @@ const navToggle = $('#navToggle');
 const roomy = matchMedia('(min-width: 1440px)');
 const NAV_KEY = 'muxboard.nav';
 
-const TITLES = { today: 'Today', live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', search: 'Search', reader: 'Conversation', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
+const TITLES = { today: 'Today', live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', usage: 'Usage', search: 'Search', reader: 'Conversation', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
 
 function savedNav() {
   try { return localStorage.getItem(NAV_KEY); } catch { return null; }
@@ -98,6 +99,7 @@ export function showPage(route, entering) {
   else if (route.page === 'projects') openProjectsPage();
   else if (route.page === 'project') openProject(route.key);
   else if (route.page === 'history') openHistoryPage(entering);
+  else if (route.page === 'usage') openUsage(entering);
   else if (route.page === 'search') openSearch(route, entering);
   else if (route.page === 'reader') openReader(route);
 }

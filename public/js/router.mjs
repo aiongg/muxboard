@@ -23,7 +23,7 @@ export function parseHash(hash = location.hash) {
     return { page: 'today', name: null, day: /^\d{4}-\d\d-\d\d$/.test(d || '') ? d : null };
   }
   if (page === 'live') return { page, name: arg ? decode(arg) : null };
-  if (page === 'accounts' || page === 'box' || page === 'projects' || page === 'history') return { page, name: null };
+  if (page === 'accounts' || page === 'box' || page === 'projects' || page === 'history' || page === 'usage') return { page, name: null };
   // A project key is a path: encoded it is one segment, typed by hand several.
   const key = page === 'p' && arg ? decode([arg, ...rest].join('/')) : null;
   if (key) return { page: 'project', name: null, key };
@@ -67,7 +67,7 @@ export function nameFromHash() {
   return parseHash().name;
 }
 
-export let page = null;       // the page shown: 'today', 'live', 'projects', 'project', 'history', 'search', 'reader', 'accounts', 'box' or 'settings'
+export let page = null;       // the page shown: 'today', 'live', 'projects', 'project', 'history', 'usage', 'search', 'reader', 'accounts', 'box' or 'settings'
 export let selected = null;   // name of the session shown in the detail pane
 export let projectKey = null; // key of the project shown on the project page
 let lastLive = null;          // the session last shown, for the Live link on a desktop

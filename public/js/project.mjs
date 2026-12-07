@@ -11,6 +11,7 @@ import { api } from './api.mjs';
 import { conversationList, renderListLive } from './history.mjs';
 import { isPinned, starButton } from './projects.mjs';
 import { go, page } from './router.mjs';
+import { dayChart, statTiles } from './usage.mjs';
 import { badges, freshSession, isArmed, lastLine, relaunchSession, stopSession, twoTap } from './rows.mjs';
 import { openNewSession } from './newsession.mjs';
 import { askMove, openSendSheet } from './sheets.mjs';
@@ -25,6 +26,7 @@ let fetchedNames = null; // live sessions when it was fetched; null before the f
 let seq = 0;
 let history = null;   // its conversation list
 let headPinned = null; // the pin state the header shows
+let usage = null;     // its /api/usage answer for 14 days
 
 const liveNames = () => (state?.sessions || []).map(s => s.name).sort().join('\n');
 
@@ -33,6 +35,7 @@ export function openProject(key) {
   shownKey = key;
   data = null;
   history = null;
+  usage = null;
   setTitle(key.split('/').filter(Boolean).at(-1) || key);
   pageEl.innerHTML = '<p class="set-hint">Loading project…</p>';
   load();
@@ -71,6 +74,7 @@ function build() {
       <input type="search" name="q" placeholder="Search this project" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Search this project">
     </form>
     <dl class="tiles pj-tiles" id="pjTiles"></dl>
+    <section class="card pj-us" id="pjUsage" hidden></section>
     <section class="card">
       <h2 class="card-title">Live here<span class="n" id="pjLiveN"></span></h2>
       <div class="pj-sessions" id="pjSessions"></div>
@@ -87,12 +91,48 @@ function build() {
     const q = e.target.q.value.trim();
     if (q) go(`#/search?q=${encodeURIComponent(q)}&scope=${encodeURIComponent(data.key)}`);
   });
+  loadUsage();
   const h = data.history;
   if (h && !h.available) {
     $('#pjHistory').innerHTML = `<p class="set-hint">History is unavailable: ${esc(h.reason || 'no index')}.</p>`;
   } else {
     history = conversationList($('#pjHistory'), { project: data.key, first: 8, total: data.conversations });
   }
+}
+
+// Tokens, API-equiv., cache hits, subagent share, tokens per day and the
+// pull requests of the last 14 days, from /api/usage. The card stays hidden
+// without history.
+async function loadUsage() {
+  const key = shownKey;
+  if (data?.history && !data.history.available) return;
+  try {
+    const u = await api(`/api/usage?days=14&project=${encodeURIComponent(key)}`, { timeout: 20000 });
+    if (key !== shownKey) return;
+    usage = u;
+    renderUsage();
+  } catch { /* the card stays hidden */ }
+}
+
+function prHtml(p) {
+  const href = /^https:\/\//.test(p.url) ? p.url : null;
+  const label = `${p.repo ? `${p.repo} ` : ''}#${p.n ?? ''}`.trim();
+  return `<div class="pj-pr">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label)}
+    ${p.state ? `<span class="pj-pr-state ${esc(p.state)}">${esc(p.state)}</span>` : ''}
+    <a class="pj-pr-conv" href="#/c/${esc(encodeURIComponent(p.conversation))}">conversation</a></div>`;
+}
+
+function renderUsage() {
+  const el = $('#pjUsage');
+  if (!el || !usage) return;
+  el.hidden = false;
+  const t = usage.totals;
+  el.innerHTML = `
+    <h2 class="card-title">Usage · 14 days<span class="n"><a href="#/usage">all projects</a></span></h2>
+    <dl class="tiles us-tiles">${statTiles(t)}</dl>
+    ${dayChart(usage.days, 'type')}
+    <p class="us-sub-h">Pull requests</p>
+    ${usage.prs?.length ? usage.prs.map(prHtml).join('') : '<p class="set-hint">No pull requests linked in this project\'s conversations.</p>'}`;
 }
 
 // The header, totals and worktrees: everything that changes only with a

@@ -2,7 +2,7 @@
 // The shell must load with Tailscale off so the app can say "turn on Tailscale".
 const VERSION = 'muxboard-v28';
 const SHELL = [
-  '/', '/style.css', '/css/shell.css', '/css/project.css', '/css/search.css', '/css/reader.css', '/css/today.css', '/manifest.webmanifest',
+  '/', '/style.css', '/css/shell.css', '/css/project.css', '/css/search.css', '/css/reader.css', '/css/today.css', '/css/usage.css', '/manifest.webmanifest',
   '/js/accounts.mjs',
   '/js/api.mjs',
   '/js/box.mjs',
@@ -24,6 +24,7 @@ const SHELL = [
   '/js/state.mjs',
   '/js/today.mjs',
   '/js/update.mjs',
+  '/js/usage.mjs',
   '/js/util.mjs',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
   '/fonts/jbmono-400.woff2', '/fonts/jbmono-500.woff2', '/fonts/jbmono-700.woff2',
