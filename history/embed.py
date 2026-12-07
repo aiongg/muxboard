@@ -63,6 +63,7 @@ PROGRESS_EVERY = 2000     # chunks
 MIN_AVAILABLE_GB = 4.0
 QUERY_PROMPT = "task: search result | query: "
 SERVE_IDLE = 600          # seconds without a request before `serve` exits
+RANK_LOCK_WAIT = 15       # seconds `rank` waits for query.lock before the search falls back to keywords
 SERVE_LOCK_WAIT = 15      # seconds `serve` waits for query.lock before giving up on a load
 
 
@@ -247,6 +248,18 @@ def cmd_bench(args):
     return 0
 
 
+def lock_within(f, seconds):
+    deadline = time.time() + seconds
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if time.time() > deadline:
+                return False
+            time.sleep(0.2)
+
+
 def cmd_rank(_args):
     """Brute-force cosine over the stored vectors that pass the search filters."""
     import numpy as np
@@ -264,7 +277,9 @@ def cmd_rank(_args):
     del rows
     # Every query loads the model (~2 GB); one at a time, and none while memory is short.
     lock = open(os.path.join(ti.DATA_DIR, "query.lock"), "w")
-    fcntl.flock(lock, fcntl.LOCK_EX)
+    if not lock_within(lock, RANK_LOCK_WAIT):
+        print("another search holds the model (the Muxboard server's helper, or another query)", file=sys.stderr)
+        return 1
     if mem_available_gb() < MIN_AVAILABLE_GB:
         print(f"MemAvailable under {MIN_AVAILABLE_GB:.0f} GB", file=sys.stderr)
         return 1
@@ -327,16 +342,9 @@ class Searcher:
             if avail < MIN_AVAILABLE_GB:
                 raise Unavailable(f"MemAvailable {avail:.1f} GB is under {MIN_AVAILABLE_GB:.0f} GB")
             lock = open(os.path.join(ti.DATA_DIR, "query.lock"), "w")
-            deadline = time.time() + SERVE_LOCK_WAIT
-            while True:
-                try:
-                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if time.time() > deadline:
-                        lock.close()
-                        raise Unavailable("another search holds the model lock")
-                    time.sleep(0.2)
+            if not lock_within(lock, SERVE_LOCK_WAIT):
+                lock.close()
+                raise Unavailable("another search holds the model lock")
             self.lock = lock
             self.model = self.load()
         return self.encode_fn(self.model, [QUERY_PROMPT + query], batch=1)[0]

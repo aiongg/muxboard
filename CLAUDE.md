@@ -220,8 +220,12 @@ is gone. It runs `index.py`'s `search()` with an in-process `rank_vec`, so
 filters and ranking are the CLI's. The server answers with keyword hits and a
 `note` when the helper fails, takes over 20 s (a cold start takes about
 13 s), or box memory is short; while a timed-out request is still loading,
-later ones fall back at once. `muxboard search` still runs `embed.py rank`,
-which waits for `query.lock` while a helper holds the model.
+later ones fall back at once. `muxboard search` in hybrid or vec mode first
+asks the running server (control socket `POST /search`, which uses the warm
+helper and answers in `--json` shape); without a server, or when it can't
+answer, it runs `index.py search`, whose `embed.py rank` waits at most 15 s for
+`query.lock` and then exits non-zero, so the search falls back to keywords
+with its one-line note. `--mode fts` never calls the server.
 Reader text comes only from index chunks, which `index.py` cleaned and
 redacted; the server never reads a transcript for display.
 `node scripts/check-history.mjs` asserts the API against an index built from

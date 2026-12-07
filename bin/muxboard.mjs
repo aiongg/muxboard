@@ -210,6 +210,48 @@ async function watch(args) {
   }
 }
 
+// `muxboard search` in hybrid or vec mode asks the running server, whose
+// helper keeps the model loaded. Anything else, or any failure, runs index.py.
+const SEARCH_VALUE_FLAGS = new Set(['--project', '--since', '--until', '--limit', '--mode']);
+function parseSearch(args) {
+  const o = { words: [], json: false, mainOnly: false };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--json') o.json = true;
+    else if (a === '--main-only') o.mainOnly = true;
+    else if (SEARCH_VALUE_FLAGS.has(a) && i + 1 < args.length) o[a.slice(2)] = args[++i];
+    else if (a.startsWith('-') && a !== '-') return null;
+    else o.words.push(a);
+  }
+  return o.words.length ? o : null;
+}
+
+function printHits({ hits, note }) {
+  if (note) console.log(`(${note})`);
+  if (!hits.length) return console.log('no matches');
+  hits.forEach((h, i) => {
+    console.log(`${String(i + 1).padStart(2)}. ${h.date}  ${h.project}  ${h.title.slice(0, 90)}`);
+    console.log(`    ref ${h.ref}${h.agent_id ? `  [subagent of ${h.session_id.slice(0, 8)}]` : ''}`);
+    console.log(`    ${h.snippet.slice(0, 260)}`);
+  });
+}
+
+async function search(args) {
+  const o = parseSearch(args);
+  if (o && o.mode !== 'fts' && (o.mode === undefined || o.mode === 'hybrid' || o.mode === 'vec')) {
+    try {
+      const r = await call('POST', '/search', {
+        query: o.words.join(' '), mode: o.mode, project: o.project, since: o.since, until: o.until,
+        mainOnly: o.mainOnly, limit: o.limit === undefined ? 10 : Number(o.limit),
+      });
+      if (o.json) console.log(JSON.stringify(r, null, 1));
+      else printHits(r);
+      return;
+    } catch { /* no server, or it could not answer: search locally */ }
+  }
+  runHistory('index.py', ['search', ...args]);
+}
+
 const HISTORY = fileURLToPath(new URL('../history/', import.meta.url));
 
 // Runs one of the history scripts in the foreground and exits with its status.
@@ -242,7 +284,7 @@ try {
   else if (cmd === 'new') await create(rest);
   else if (cmd === 'restart') await restart(rest);
   else if (cmd === 'watch') await watch(rest);
-  else if (cmd === 'search') runHistory('index.py', ['search', ...rest]);
+  else if (cmd === 'search') await search(rest);
   else if (cmd === 'history') history(rest);
   else { console.log(USAGE); process.exitCode = cmd && cmd !== 'help' && cmd !== '--help' ? 2 : 0; }
 } catch (err) {
