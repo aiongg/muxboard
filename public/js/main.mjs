@@ -14,6 +14,7 @@ import './project.mjs';
 import './history.mjs';
 import './today.mjs';
 import './search.mjs';
+import './reader.mjs';
 import './box.mjs';
 import './accounts.mjs';
 import './restore.mjs';

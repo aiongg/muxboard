@@ -6,7 +6,9 @@ import { $, esc } from './util.mjs';
 
 // ------------------------------------------------------------ claude update
 
-const updateBanner = $('#updateBanner');
+// One banner on Today and one on Live sessions.
+const updateBanners = [...document.querySelectorAll('[data-banner="update"]')];
+const hideUpdate = on => { for (const el of updateBanners) el.hidden = on; };
 let wasUpdating = false;
 let updateKey = '';
 
@@ -41,22 +43,23 @@ export function renderUpdate() {
   const stale = state.sessions.filter(s => s.stale && !c.pending?.includes(s.name));
   const show = stale.length > 0 && c.version &&
     localStorage.getItem('muxboard.dismissStale') !== c.version;
-  if (!show) { updateBanner.hidden = true; updateKey = ''; return; }
-  updateBanner.hidden = false;
+  if (!show) { hideUpdate(true); updateKey = ''; return; }
+  hideUpdate(false);
   const key = c.version + ':' + stale.map(s => s.name).join(',');
   if (updateKey === key) return; // keep nodes stable across polls
   updateKey = key;
-  updateBanner.innerHTML = `
+  const html = `
     <h3>${stale.length} session${stale.length > 1 ? 's' : ''} on older claude</h3>
     <p class="restore-sub">Installed: ${esc(c.version)} —
       ${stale.map(s => `${esc(s.name)} runs ${esc(s.version || '?')}`).join(', ')}.
       Rolling restart recycles each session once it goes idle — its
       conversation resumes where it left off.</p>
     <div class="restore-actions">
-      <button class="btn small" id="updRestartAll">restart ${stale.length > 1 ? 'all' : 'it'}</button>
-      <button class="btn small" id="updDismiss">later</button>
+      <button class="btn small" data-act="restart">restart ${stale.length > 1 ? 'all' : 'it'}</button>
+      <button class="btn small" data-act="dismiss">later</button>
     </div>`;
-  $('#updRestartAll').addEventListener('click', async () => {
+  for (const el of updateBanners) el.innerHTML = html;
+  const onRestart = async () => {
     try {
       await api('/api/restart', { method: 'POST', body: { names: stale.map(s => s.name) } });
       toast('restarting sessions as each goes idle');
@@ -64,9 +67,13 @@ export function renderUpdate() {
     } catch (e) {
       toast(e.message, true);
     }
-  });
-  $('#updDismiss').addEventListener('click', () => {
+  };
+  const onDismiss = () => {
     localStorage.setItem('muxboard.dismissStale', c.version);
-    updateBanner.hidden = true;
-  });
+    hideUpdate(true);
+  };
+  for (const el of updateBanners) {
+    el.querySelector('[data-act="restart"]').addEventListener('click', onRestart);
+    el.querySelector('[data-act="dismiss"]').addEventListener('click', onDismiss);
+  }
 }

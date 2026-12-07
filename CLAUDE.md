@@ -33,7 +33,7 @@ listed in `SHELL` in `public/sw.js`. `util` (`$`, `esc`, `age`), `api` (`api`,
 `toast`) and `state` (the polled `state`, the offline and password screens,
 `render()`) are the base. `router` owns the hash and the shown `page`: `#/` (Today; `#/?day=YYYY-MM-DD` for an earlier day), `#/live`
 and `#/live/<name>`, `#/projects`, `#/p/<key>` (the project key URL-encoded),
-`#/history`, `#/accounts`, `#/box`, `#/settings` and
+`#/history`, `#/c/<id>?at=&agent=` (the reader), `#/accounts`, `#/box`, `#/settings` and
 `#/settings/<tab>` are served, any other hash falls back to `#/`, and the
 old `#<name>` form is rewritten to `#/live/<name>`. `shell` is the frame: the
 nav (a drawer behind the menu button under 880 px; a side column on wider
@@ -44,11 +44,11 @@ holds the session list (`#rows`, account groups, drag to move), the detail
 pane (`#detailBody`) and the keypad and action buttons; `rows` what every
 view of a live session shares (badges, two-tap arming, and the send, fresh,
 restart, stop and move calls), used by Live sessions and the project page;
-`today` the Today page (`/api/today`: needs-you cards, timeline, projects by activity, recent conversations; the restore and update banners sit above it) and `charts` the timeline markup; `projects` the `/api/projects` list, the project finder in the nav (filter,
+`today` the Today page (`/api/today`: needs-you cards, timeline, projects by activity, recent conversations; the restore and update banners show there and on Live sessions) and `charts` the timeline markup; `projects` the `/api/projects` list, the project finder in the nav (filter,
 pins, the five most recent) and the Projects index; `project` the project
 page, whose live sessions are named by `/api/projects/<key>` and drawn from
 the polled state by session name, and which fetches again when the set of
-live sessions changes; `newsession` the "new session here" sheet of a project page (account, effort, new or resumed conversation, name); `history` the conversation lists (History page and a
+live sessions changes; `newsession` the "new session here" sheet of a project page (account, effort, new or resumed conversation, name; `openResume` fills it for one conversation); `reader` the conversation reader (header, context chart from `charts`, subagent tree, earlier and continued links, chunks 40 at a time); `history` the conversation lists (History page and a
 project's history); `sheets` the new, send
 and move sheets; `settings` the settings page; `accounts` the account badges,
 the accounts page and login flow; `box` the summary line on Live sessions and

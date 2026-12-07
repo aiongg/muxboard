@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/css/project.css">
   <link rel="stylesheet" href="/css/search.css">
   <link rel="stylesheet" href="/css/today.css">
+  <link rel="stylesheet" href="/css/reader.css">
 </head>
 <body>
 
@@ -105,8 +106,8 @@
 
       <section class="page doc-page" data-page="today" aria-label="Today">
         <div class="doc td-doc">
-          <section id="updateBanner" class="restore" hidden></section>
-          <section id="restoreBanner" class="restore" hidden></section>
+          <section data-banner="update" class="restore" hidden></section>
+          <section data-banner="restore" class="restore" hidden></section>
           <div id="todayPage" class="td-page"></div>
         </div>
       </section>
@@ -114,6 +115,8 @@
       <section class="page live-page" data-page="live" aria-label="Live sessions">
         <div class="pane list-pane">
           <div class="pane-scroll" id="listScroll">
+            <section data-banner="update" class="restore" hidden></section>
+            <section data-banner="restore" class="restore" hidden></section>
             <a id="boxLine" class="box-line" href="#/box" hidden></a>
             <p id="accountLine" class="account-line" hidden></p>
             <nav id="rows" class="rows" aria-label="Sessions"></nav>
@@ -201,6 +204,10 @@
 
       <section class="page doc-page" data-page="search" aria-label="Search" hidden>
         <div class="doc" id="searchPage"></div>
+      </section>
+
+      <section class="page doc-page" data-page="reader" aria-label="Conversation" hidden>
+        <div class="doc rd-doc" id="readerPage"></div>
       </section>
 
       <section class="page doc-page" data-page="accounts" aria-label="Accounts" hidden>

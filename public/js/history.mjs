@@ -113,7 +113,7 @@ function row(c, list) {
   return `<div class="cv-row${live ? ' is-live' : ''}">
     ${dot}
     <div class="cv-body">
-      <p class="cv-title">${esc(c.title || 'Untitled conversation')}</p>
+      <p class="cv-title"><a class="cv-link" href="#/c/${esc(encodeURIComponent(c.id))}">${esc(c.title || 'Untitled conversation')}</a></p>
       <p class="cv-meta">${accts}${where}${bits}</p>
     </div>
     <span class="cv-tok" title="${esc(`${(c.tokens || 0).toLocaleString()} tokens`)}">${fmtTokens(c.tokens)}</span>
