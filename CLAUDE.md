@@ -182,11 +182,39 @@ config.json, which goes to the browser on every poll. `index.py` reads only
 `roots` from config.json, to shorten project names. `python3
 history/test_index.py` is the behaviour test.
 
+The server side of history lives in `lib/`, zero-dependency ES modules that
+`server.mjs` mounts with one import, one context object (`historyRoutes`) and
+one dispatch line before its 404; `scripts/demo.mjs` mounts the same
+`lib/routes.mjs` with invented sessions. `lib/history.mjs` opens `index.db`
+read-only through `node:sqlite`, loaded with a dynamic `import()` on first use,
+so the rest of the app runs on Node without it (history routes answer 503 with
+the reason; `/api/projects` still lists live and root folders). Queries are
+synchronous on the event loop: keep each one on an index or on `usage_daily`,
+and memoize whole-index aggregates by `PRAGMA data_version` (`cached()`), which
+changes only when an update commits. A history request also starts `index.py
+update` under `ionice -c 3 nice -n 19`, at most every 90 s and one at a time
+(`kickUpdate()`); a context with `historyUpdate: false` never runs it.
+`lib/projects.mjs` folds a cwd into its project: the part before
+`/.claude/worktrees/`, else the main work tree of a linked git worktree (read
+from the `.git` file and the git dir's `commondir`, no `git` spawn), else the
+folder itself; folds are cached for the server's life. Project keys are the
+folded path with `~` for home; routes look them up among known projects, and
+conversation ids must match `CONVERSATION_ID` or `AGENT_ID`, so no request
+parameter becomes a path. `lib/accountmap.mjs` maps `accountUuid` to an account
+name from each known account's `.claude.json` (only `oauthAccount.accountUuid`
+is read; the default account's file is `~/.claude.json`), cached 5 minutes.
+Reader text comes only from index chunks, which `index.py` cleaned and
+redacted; the server never reads a transcript for display.
+`node scripts/check-history.mjs` asserts the API against an index built from
+the invented transcripts of `scripts/demo-history.mjs`.
+
 ## Testing UI changes
 
 `node scripts/demo.mjs` serves the real UI backed by invented sessions on
 port 8801 (`DEMO_PORT` changes it), so the frontend can be exercised without
-touching live sessions.
+touching live sessions. Its history comes from about 40 invented transcripts
+that `scripts/demo-history.mjs` writes and indexes with the real `index.py`
+into a temporary folder at startup (removed on SIGINT or SIGTERM).
 
 `node scripts/shots.mjs --url <demo url> --name <name>` saves PNGs of a page at
 390×844 and 1440×900 in dark and light (`--size`, `--scheme`, `--out`). `--click

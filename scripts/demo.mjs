@@ -7,11 +7,16 @@
 //
 // Every action is a no-op that just reports success, except that switching,
 // adding and labelling accounts, the fake login flow and reopening a session
-// update the invented state.
+// update the invented state. The history and project API is the real
+// lib/routes.mjs over an index built from invented transcripts
+// (scripts/demo-history.mjs) in a temporary folder removed on exit.
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { join, resolve, extname } from 'node:path';
+import { rmSync } from 'node:fs';
+import { join, resolve, extname, basename } from 'node:path';
+import { createRoutes } from '../lib/routes.mjs';
+import { buildDemoHistory } from './demo-history.mjs';
 
 const PORT = Number(process.env.DEMO_PORT || 8801);
 const PUBLIC_DIR = resolve(new URL('../public/', import.meta.url).pathname);
@@ -108,6 +113,8 @@ const MORE = [
 for (const [name, status, ageMinutes, peek] of MORE) {
   SESSIONS.push({ name, repo: `~/projects/${name}`, status, ageMinutes, remoteControl: true, attached: false, version: '2.1.219', peek });
 }
+// A second session in the same project.
+SESSIONS.find(s => s.name === 'toy-compiler-2').repo = '~/projects/toy-compiler';
 
 // Three accounts: new sessions start in "b", one idle session still runs in
 // "a", so its badge stands out and its detail view offers a reopen, and "c"
@@ -212,8 +219,43 @@ const MIME = {
   '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon',
 };
 
+const history = buildDemoHistory();
+const cleanup = () => { rmSync(history.root, { recursive: true, force: true }); process.exit(0); };
+process.on('SIGINT', cleanup);
+process.on('SIGTERM', cleanup);
+
+const historyRoutes = createRoutes({
+  home: history.home,
+  historyDir: history.historyDir,
+  historyEnv: history.historyEnv,
+  loadConfig: async () => CONFIG,
+  listSessions: async () => {
+    const now = Date.now();
+    return {
+      tmuxRunning: true,
+      sessions: SESSIONS.map(s => ({
+        name: s.name, cwd: join(history.home, s.repo.slice(2)), repo: s.repo, createdAt: now - s.ageMinutes * 60_000,
+        attached: s.attached, remoteControl: s.remoteControl, pid: 1000, version: s.version, account: s.account,
+      })),
+    };
+  },
+  peek: async name => {
+    const s = SESSIONS.find(x => x.name === name);
+    return { status: s?.status ?? 'idle', lines: s?.peek ?? [] };
+  },
+  conversationOf: s => history.running[s.name] ?? null,
+  accountHomes: async () => history.accounts.map(a => ({ name: a.name, configDir: a.configDir })),
+  newSessionName: async dir => {
+    const base = basename(String(dir)).replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 40) || 'session';
+    const taken = new Set(SESSIONS.map(s => s.name));
+    if (!taken.has(base)) return base;
+    for (let i = 2; ; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
+  },
+});
+
 createServer(async (req, res) => {
-  const { pathname } = new URL(req.url, 'http://x');
+  const url = new URL(req.url, 'http://x');
+  const { pathname } = url;
 
   if (pathname === '/api/state') return send(res, 200, state());
   if (pathname === '/api/config' && req.method === 'PUT') {
@@ -278,6 +320,7 @@ createServer(async (req, res) => {
     s.ageMinutes = 0;
     return send(res, 200, { name: s.name, account: s.account, resumed: !moved, uuid: moved ? '3f2a9c1e-demo' : null });
   }
+  if (await historyRoutes(req, res, url)) return;
   if (pathname.startsWith('/api/')) return send(res, 200, { ok: true, demo: true });
 
   const full = resolve(join(PUBLIC_DIR, pathname === '/' ? '/index.html' : pathname));

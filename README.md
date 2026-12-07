@@ -257,6 +257,23 @@ projects folder share one index. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` move the
 data and the exclude file, and `MUXBOARD_HISTORY_DIR` points at another index
 folder.
 
+### In the app
+
+The server reads the same index, read-only, through Node's built-in
+`node:sqlite` (Node 22.13 or newer; on older Node the rest of the app works and
+the history screens say why they are empty). While a history screen is in use
+it runs `update` at idle priority at most every 90 seconds, so recent
+conversations show up without waiting for the timer. Its routes:
+
+| Route | Returns |
+|---|---|
+| `GET /api/projects` | Every project (working folders folded into their repository, worktrees included): live sessions, last activity, tokens today and in 14 days, conversation counts |
+| `GET /api/projects/<key>` | One project: branch, live sessions, worktrees seen, the same counts |
+| `GET /api/conversations?project=&account=&before=&limit=` | Conversations, newest first, with title, project, worktree, accounts, times, turns, tokens, PRs and the live session holding it; `next` is the `before` of the next page |
+| `GET /api/conversations/<id>` | One conversation (or subagent): model, branch, earlier and later conversations, subagents, context per call, compactions, usage by model |
+| `GET /api/conversations/<id>/chunks?from=&n=` | The indexed (redacted) text split into messages, with the tools used in each part |
+| `GET /api/sessions/name?dir=` | The name a new session in that folder gets |
+
 ### Requirements
 
 - **python3** (standard library only; its SQLite must include FTS5, as
@@ -525,7 +542,8 @@ folder can read anything your user can.
 No build step; the frontend is vanilla HTML/CSS/JS in `public/`.
 
 ```sh
-node scripts/demo.mjs    # http://127.0.0.1:8801 — the UI with invented sessions
+node scripts/demo.mjs    # http://127.0.0.1:8801 — the UI with invented sessions and history
+node scripts/check-history.mjs   # the history API against an invented index
 pnpm icons               # re-render icons from public/icons/icon.svg (needs sharp)
 ```
 

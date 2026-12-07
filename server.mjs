@@ -10,6 +10,7 @@ import { readFileSync, readdirSync, readlinkSync, realpathSync, existsSync, stat
 import { join, resolve, dirname, extname, basename, sep } from 'node:path';
 import { homedir, hostname } from 'node:os';
 import { scryptSync, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { createRoutes } from './lib/routes.mjs';
 
 const exec = promisify(execFile);
 
@@ -1663,6 +1664,22 @@ function json(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// History and projects (lib/routes.mjs).
+const historyRoutes = createRoutes({
+  home: HOME,
+  loadConfig,
+  listSessions,
+  peek,
+  conversationOf,
+  // Named accounts first, then the homes of live sessions' accounts.
+  accountHomes: async () => {
+    const dirs = accountsAvailable(await loadConfig()) ? [...dirsCache.dirs.values()] : [];
+    for (const s of (await listSessions()).sessions) if (s.configDir != null) dirs.push(s.configDir);
+    return dirs.map(dir => ({ name: accountName(dir), configDir: dir }));
+  },
+  newSessionName: async dir => uniqueName(sanitizeName(basename(expandDir(dir))) || 'session'),
+});
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const path = url.pathname;
@@ -1873,6 +1890,7 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { restored: await restoreSessions(names) });
     }
 
+    if (await historyRoutes(req, res, url)) return;
     notFound(res);
   } catch (err) {
     json(res, err.status || 500, { error: err.message });
