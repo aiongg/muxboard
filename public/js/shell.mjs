@@ -5,6 +5,7 @@ import { renderAccountSettings } from './accounts.mjs';
 import { boxLevel, renderBoxPage } from './box.mjs';
 import { openHistoryPage } from './history.mjs';
 import { openProject } from './project.mjs';
+import { openReader } from './reader.mjs';
 import { openProjectsPage, renderFinder } from './projects.mjs';
 import { go, liveHash } from './router.mjs';
 import { openSearch } from './search.mjs';
@@ -22,7 +23,7 @@ const navToggle = $('#navToggle');
 const roomy = matchMedia('(min-width: 1440px)');
 const NAV_KEY = 'muxboard.nav';
 
-const TITLES = { live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', search: 'Search', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
+const TITLES = { live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', search: 'Search', reader: 'Conversation', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
 
 function savedNav() {
   try { return localStorage.getItem(NAV_KEY); } catch { return null; }
@@ -96,6 +97,7 @@ export function showPage(route, entering) {
   else if (route.page === 'project') openProject(route.key);
   else if (route.page === 'history') openHistoryPage(entering);
   else if (route.page === 'search') openSearch(route, entering);
+  else if (route.page === 'reader') openReader(route);
 }
 
 // The nav's counts, from every poll.

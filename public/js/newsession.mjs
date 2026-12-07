@@ -17,9 +17,26 @@ let f = null; // the form's state; null while the sheet is closed
 let seq = 0;
 
 export function openNewSession(dir, name) {
+  begin(dir, name, {});
+}
+
+// The same form for one past conversation: resume mode with it picked, in the
+// account it last ran in. `conv` is a /api/conversations/:id answer; how is
+// 'resume' or 'restore'.
+export function openResume(dir, name, conv, how = 'resume') {
+  const names = state?.accounts?.names || [];
+  const last = conv.accounts?.at(-1);
+  begin(dir, name, {
+    mode: 'resume', convs: [conv], picked: conv.id, how,
+    ctx: conv.context?.length ? conv.context.at(-1)[1] : 0,
+    account: names.includes(last) ? last : state?.accounts?.active || '',
+  });
+}
+
+function begin(dir, name, preset) {
   f = {
     dir, mode: 'new', account: state?.accounts?.active || '', effort: 'default', name: '', nameEdited: false,
-    accounts: null, convs: null, convError: null, picked: null, ctx: null, how: 'resume', busy: false,
+    accounts: null, convs: null, convError: null, picked: null, ctx: null, how: 'resume', busy: false, ...preset,
   };
   body.innerHTML = '';
   $('#nsProject').textContent = name;

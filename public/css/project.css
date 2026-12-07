@@ -165,3 +165,5 @@
 .ns-name { margin: 6px 0 14px; }
 .ns-more { margin: 14px 0 0; }
 .ns-more a { color: var(--amber); }
+.cv-link { color: inherit; text-decoration: none; }
+@media (hover: hover) { .cv-link:hover { color: var(--amber); } }
