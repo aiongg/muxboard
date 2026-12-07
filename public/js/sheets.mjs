@@ -4,7 +4,7 @@ import { acctLabel } from './accounts.mjs';
 import { api, toast } from './api.mjs';
 import { doSend, relaunchSession } from './rows.mjs';
 import { conf, poll, state } from './state.mjs';
-import { $, esc } from './util.mjs';
+import { $, esc, fmtTokens } from './util.mjs';
 
 export const backdrop = $('#backdrop');
 const newSheet = $('#newSheet');
@@ -13,11 +13,30 @@ const nsSheet = $('#nsSheet');
 
 let sendTargetName = null;
 
-// Moving a session is a restart in the other account: it starts a new
-// conversation there, so the drop asks first. Busy sessions are refused
-// up front with the same rule the server applies.
+// Moving a session is a restart in the other account. The sheet asks how to
+// carry the conversation over: resume it (the default; accounts share the
+// transcripts), fresh + restore (offered for a context at or above
+// warmHandoff.minTokens, as in the new session form) or a new conversation.
+// Busy sessions are refused up front with the same rule the server applies.
 const moveSheet = $('#moveSheet');
 let moveTarget = null;
+let moveSeq = 0;
+
+const minTokens = () => conf().warmHandoff?.minTokens ?? 200000;
+
+function drawMove() {
+  const t = moveTarget;
+  const opts = [];
+  if (t.conversation) opts.push(['resume', 'Resume this conversation']);
+  if (t.conversation && t.ctx !== null && t.ctx >= minTokens()) opts.push(['restore', 'Fresh + restore']);
+  opts.push(['new', 'Start a new conversation']);
+  $('#moveHow').innerHTML = opts.map(([k, label]) =>
+    `<button type="button" class="seg${t.carry === k ? ' on' : ''}" data-carry="${k}">${label}</button>`).join('');
+  $('#moveHint').textContent = !t.conversation ? 'This session has no saved conversation to carry over.'
+    : t.ctx !== null && t.ctx >= minTokens()
+      ? `This conversation holds ${fmtTokens(t.ctx)} tokens of context. Resuming reads all of it at full price once; fresh + restore starts empty and loads only what the restore command picks.`
+      : t.carry === 'new' ? 'Nothing is sent; the old conversation stays in History.' : 'The new account reads the context once at full price.';
+}
 
 export function askMove(name, account) {
   const s = state.sessions.find(x => x.name === name);
@@ -27,19 +46,34 @@ export function askMove(name, account) {
     return toast(`${name} is ${s.status === 'working' ? 'working' : 'waiting for you'} — move it when it is idle`, true);
   }
   const killJobs = s.status === 'background';
-  moveTarget = { name, account, killJobs };
+  const conversation = s.conversation || null;
+  moveTarget = { name, account, killJobs, conversation, ctx: null, carry: conversation ? 'resume' : 'new' };
   $('#moveName').textContent = name;
-  $('#moveText').innerHTML = `to <b>${esc(acctLabel(account))}</b>. The session restarts there in a new conversation.` +
+  $('#moveText').innerHTML = `to <b>${esc(acctLabel(account))}</b>.` +
     (killJobs ? ' Its background shells and agents are killed.' : '');
   $('#moveGo').textContent = killJobs ? 'kill jobs and move' : 'move';
+  drawMove();
   openSheet(moveSheet);
+  if (!conversation) return;
+  const n = ++moveSeq;
+  api(`/api/conversations/${encodeURIComponent(conversation)}`, { timeout: 15000 }).then(c => {
+    if (n !== moveSeq || !moveTarget) return;
+    moveTarget.ctx = c.context?.length ? c.context.at(-1)[1] : 0;
+    drawMove();
+  }).catch(() => {});
 }
 
+$('#moveHow').addEventListener('click', e => {
+  const b = e.target.closest('button[data-carry]');
+  if (!b || !moveTarget) return;
+  moveTarget.carry = b.dataset.carry;
+  drawMove();
+});
 $('#moveCancel').addEventListener('click', closeSheets);
 $('#moveGo').addEventListener('click', () => {
   const t = moveTarget;
   closeSheets();
-  if (t) relaunchSession(t.name, t.account, t.killJobs);
+  if (t) relaunchSession(t.name, t.account, t.killJobs, t.carry);
 });
 
 // ------------------------------------------------------------------ sheets

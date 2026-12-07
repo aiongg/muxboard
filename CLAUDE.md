@@ -114,7 +114,11 @@ old account; a new session gets whatever the zsh login shell sets, which
 in the background, never spawned for a single-account setup). `relaunch()` (restart and move) runs
 every check that can fail first, then kills an idle session and recreates it
 under the same name: in its own account with `--resume <uuid>` when the
-transcript exists, in another account as a new conversation with nothing sent.
+transcript exists. In another account `carry` decides: `resume` (the move
+sheet's default) resumes the same uuid, `restore` starts fresh and sends the
+rollover command with the uuid once `waitForPrompt()` sees an empty input box
+(the same path as `startSession()`), and `new` (the default, and the CLI's
+unless `--resume`) starts a new conversation with nothing sent.
 A failed relaunch is retried once in the old account. `rollover()` (fresh)
 sends `/clear` and then the rollover command with the old transcript UUID.
 `POST /api/sessions` (`startSession()`) accepts `account`, `effort` and

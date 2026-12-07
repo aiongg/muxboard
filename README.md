@@ -97,11 +97,14 @@ numbered choices only offer **open**; there is no free-text answer.
   same name, or one that only runs background shells or agents (the second
   tap reads "kill jobs — sure?", and the jobs die with the old process), in the account picked beside it (the session's own by default).
   In its own account it resumes the same conversation, and the new process
-  re-reads CLAUDE.md, skills and settings. In another account it starts a new
-  conversation and sends nothing: the prompt cache is per account, so the old
-  context would be re-read cold anyway, and you choose how to carry the work
-  over (your restore command, a handoff pickup, or `/resume`). The toast shows
-  the old conversation's UUID prefix.
+  re-reads CLAUDE.md, skills and settings. Moving a session to another account
+  (the move sheet, a drag to another account group, or the project page's move
+  picker) asks how to carry the work over: **Resume this conversation** (the
+  default; accounts share the transcripts, but the prompt cache is per account,
+  so the context is read cold once), **Fresh + restore** (offered when the
+  context holds at least `warmHandoff.minTokens`; starts empty and hands the
+  conversation to your restore command), or **Start a new conversation**
+  (sends nothing). The toast shows the old conversation's UUID prefix.
 - **Warm handoff** — the prompt cache of a main Claude Code session lasts an
   hour on a subscription. When a session has sat idle for `idleMinutes`
   (default 50) with more than `minTokens` of context (default 200k), Muxboard
@@ -359,7 +362,7 @@ conversations without the server; see *Search* and *History* above.
 
 `restart` follows the rules of the **restart** button: in the session's own
 account it resumes the conversation, in another it starts a new one and sends
-nothing, and it refuses sessions that are not idle. `--kill-jobs` also restarts
+nothing (`--resume` resumes it there instead), and it refuses sessions that are not idle. `--kill-jobs` also restarts
 sessions that only run background shells or agents. A session cannot restart
 itself.
 

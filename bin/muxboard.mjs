@@ -2,7 +2,7 @@
 // Command-line control of a running Muxboard over its Unix socket.
 //   muxboard ls [--json]
 //   muxboard new [--account NAME] [--name NAME] [--effort LEVEL] [--trust] DIR
-//   muxboard restart [--account NAME] [--effort LEVEL] [--kill-jobs] [--trust] SESSION...
+//   muxboard restart [--account NAME [--resume]] [--effort LEVEL] [--kill-jobs] [--trust] SESSION...
 //   muxboard watch [--once] [--json] [--interval SECONDS] [SESSION...]
 //   muxboard search ... | muxboard history ...
 // new and restart work only from a session whose "may manage sessions" switch
@@ -21,7 +21,7 @@ const SOCKET = join(process.env.XDG_RUNTIME_DIR ||
 const USAGE = `usage:
   muxboard ls [--json]
   muxboard new [--account NAME] [--name NAME] [--effort LEVEL] [--trust] DIR
-  muxboard restart [--account NAME] [--effort LEVEL] [--kill-jobs] [--trust] SESSION...
+  muxboard restart [--account NAME [--resume]] [--effort LEVEL] [--kill-jobs] [--trust] SESSION...
   muxboard watch [--once] [--json] [--interval SECONDS] [SESSION...]
   muxboard search QUERY [--project S] [--since D] [--until D] [--main-only]
                   [--limit N] [--mode hybrid|fts|vec] [--json]
@@ -37,7 +37,8 @@ unless --name is given, in the active account unless --account is given.
 
 restart relaunches each idle session under its name. In its own account it
 resumes the conversation; with --account set to another account it starts a
-new conversation and sends nothing. --kill-jobs also restarts sessions that
+new conversation and sends nothing, unless --resume resumes the conversation
+there. --kill-jobs also restarts sessions that
 only run background shells or agents, killing those jobs.
 
 --effort starts the session with that effort level (low, medium, high, xhigh or
@@ -117,17 +118,18 @@ async function create(args) {
 
 async function restart(args) {
   const names = [];
-  let account = null, effort = null, killJobs = false, trust = false;
+  let account = null, effort = null, killJobs = false, trust = false, carry = 'new';
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--account') account = args[++i];
     else if (args[i] === '--effort') effort = args[++i];
     else if (args[i] === '--kill-jobs') killJobs = true;
     else if (args[i] === '--trust') trust = true;
+    else if (args[i] === '--resume') carry = 'resume';
     else if (args[i].startsWith('-')) throw new Error(`unknown option ${args[i]}\n${USAGE}`);
     else names.push(args[i]);
   }
   if (!names.length || (account !== null && !account)) throw new Error(USAGE);
-  const { results } = await call('POST', '/restart', { pane: process.env.TMUX_PANE, names, account, effort, killJobs, trust });
+  const { results } = await call('POST', '/restart', { pane: process.env.TMUX_PANE, names, account, effort, killJobs, trust, carry });
   let failed = false;
   for (const r of results) {
     if (r.error) { failed = true; console.log(`${r.name}: not restarted — ${r.error}`); continue; }

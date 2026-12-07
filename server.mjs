@@ -1138,10 +1138,13 @@ async function waitForPrompt(name, ms = 30_000) {
 
 // Restart relaunches an idle session under the same name. In its own account
 // it resumes the same conversation, so the new process re-reads CLAUDE.md,
-// skills and settings on a warm prompt cache. In another account it starts a
-// new conversation and sends nothing: the cache is per account, so the user
-// picks how to carry the work over (/restore, a handoff pickup, /resume).
+// skills and settings on a warm prompt cache. In another account the cache is
+// per account, so `carry` picks how the work moves over: 'resume' (the
+// default for a move; transcripts are shared) resumes the conversation,
+// 'restore' starts fresh and hands the conversation to the restore command,
+// 'new' starts a new conversation and sends nothing.
 const relaunching = new Set();
+const cleanCarry = v => (v === 'resume' || v === 'restore' ? v : 'new');
 
 async function accountConfigDir(account) {
   const { dirs } = await accountDirs(await loadConfig());
@@ -1202,7 +1205,7 @@ async function acceptTrust(name) {
 // A session whose only activity is background shells or agents restarts only
 // when the user agreed to kill them (killJobs). trust answers the folder trust
 // prompt the relaunched session may show.
-async function relaunch(name, { account = null, killJobs = false, trust = false, effort } = {}) {
+async function relaunch(name, { account = null, killJobs = false, trust = false, effort, carry = 'new' } = {}) {
   if (relaunching.has(name)) throw httpError(409, 'already restarting');
   relaunching.add(name);
   try {
@@ -1232,7 +1235,7 @@ async function relaunch(name, { account = null, killJobs = false, trust = false,
     await killSession(name);
     let made;
     try {
-      made = await createSession({ dir: target, name, configDir, effort, resume: saved && !moved ? uuid : undefined });
+      made = await createSession({ dir: target, name, configDir, effort, resume: saved && (!moved || carry === 'resume') ? uuid : undefined });
     } catch (err) {
       // Put the conversation back where it was rather than leave nothing running.
       try {
@@ -1240,7 +1243,14 @@ async function relaunch(name, { account = null, killJobs = false, trust = false,
       } catch { /* report the original failure */ }
       throw err;
     }
-    const out = { name: made.name, account: accountName(configDir ?? ''), resumed: saved && !moved, uuid: saved ? uuid : null };
+    const restored = saved && moved && carry === 'restore';
+    if (restored) {
+      const command = (await loadConfig()).rolloverCommand;
+      waitForPrompt(made.name).then(
+        ready => ready && sendKeys(made.name, { kind: 'command', text: `${command} ${uuid}` }),
+      ).catch(err => console.error(`restore in ${made.name}: ${err.message}`));
+    }
+    const out = { name: made.name, account: accountName(configDir ?? ''), resumed: saved && (!moved || carry === 'resume'), restored, uuid: saved ? uuid : null };
     if (trust) out.trust = await acceptTrust(made.name);
     return out;
   } finally {
@@ -1941,7 +1951,7 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === 'POST' && sub === '/restart') {
         const body = await readBody(req);
-        return json(res, 200, await relaunch(name, { account: body.account ? String(body.account) : null, killJobs: body.killJobs === true }));
+        return json(res, 200, await relaunch(name, { account: body.account ? String(body.account) : null, killJobs: body.killJobs === true, carry: cleanCarry(body.carry) }));
       }
       if (req.method === 'POST' && sub === '/control') {
         const body = await readBody(req);
@@ -2331,7 +2341,7 @@ const controlServer = createServer(async (req, res) => {
       for (const name of names) {
         if (name === caller) { results.push({ name, error: 'a session cannot restart itself' }); continue; }
         try {
-          results.push({ name, ...await relaunch(name, { account, killJobs: body.killJobs === true, trust: body.trust === true, effort }) });
+          results.push({ name, ...await relaunch(name, { account, killJobs: body.killJobs === true, trust: body.trust === true, effort, carry: cleanCarry(body.carry) }) });
         } catch (err) {
           results.push({ name, error: err.message });
         }

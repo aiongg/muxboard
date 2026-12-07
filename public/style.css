@@ -228,6 +228,8 @@ button { font: inherit; color: inherit; background: none; border: none; cursor: 
 }
 .move-text { font-size: 13px; line-height: 1.5; color: var(--muted); margin-bottom: 16px; }
 .move-text b { color: var(--amber); }
+.move-how { flex-direction: column; margin-bottom: 10px; }
+.move-how .seg { text-transform: none; letter-spacing: .02em; text-align: left; padding: 8px 12px; }
 .move-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 .box-line {

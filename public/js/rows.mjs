@@ -75,13 +75,13 @@ export function stopSession(name) {
 // Relaunch in account (null: the session's own). Restarting kills background
 // shells and agents, so only a restart the user armed knowing that passes
 // killJobs.
-export function relaunchSession(name, account, killJobs) {
+export function relaunchSession(name, account, killJobs, carry) {
   toast(`${name}: restarting…`);
-  api(`/api/sessions/${encodeURIComponent(name)}/restart`, { method: 'POST', body: { account, killJobs }, timeout: 60000 })
+  api(`/api/sessions/${encodeURIComponent(name)}/restart`, { method: 'POST', body: { account, killJobs, carry }, timeout: 60000 })
     .then(r => {
       const where = r.account ? ` in ${acctLabel(r.account)}` : '';
       const prev = r.uuid ? ` — previous conversation ${r.uuid.slice(0, 8)}` : '';
-      toast(r.resumed ? `${name}: restarted${where}` : `${name}: restarted${where}, new conversation${prev}`);
+      toast(r.resumed ? `${name}: restarted${where}` : r.restored ? `${name}: restarted${where}, fresh + restore${prev}` : `${name}: restarted${where}, new conversation${prev}`);
       setTimeout(poll, 800);
     })
     .catch(e => toast(`${name}: ${stillRunning(e)}`, true));
