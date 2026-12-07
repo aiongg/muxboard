@@ -33,7 +33,7 @@ listed in `SHELL` in `public/sw.js`. `util` (`$`, `esc`, `age`), `api` (`api`,
 `toast`) and `state` (the polled `state`, the offline and password screens,
 `render()`) are the base. `router` owns the hash and the shown `page`: `#/` (Today; `#/?day=YYYY-MM-DD` for an earlier day), `#/live`
 and `#/live/<name>`, `#/projects`, `#/p/<key>` (the project key URL-encoded),
-`#/history`, `#/c/<id>?at=&agent=` (the reader), `#/accounts`, `#/box`, `#/settings` and
+`#/search?q=&scope=&agents=`, `#/history`, `#/usage`, `#/c/<id>?at=&agent=` (the reader), `#/accounts`, `#/box`, `#/settings` and
 `#/settings/<tab>` are served, any other hash falls back to `#/`, and the
 old `#<name>` form is rewritten to `#/live/<name>`. `shell` is the frame: the
 nav (a drawer behind the menu button under 880 px; a side column on wider
@@ -50,9 +50,9 @@ page, whose live sessions are named by `/api/projects/<key>` and drawn from
 the polled state by session name, and which fetches again when the set of
 live sessions changes; `newsession` the "new session here" sheet of a project page (account, effort, new or resumed conversation, name; `openResume` fills it for one conversation); `reader` the conversation reader (header, context chart from `charts`, subagent tree, earlier and continued links, chunks 40 at a time); `history` the conversation lists (History page and a
 project's history); `sheets` the new, send
-and move sheets; `settings` the settings page; `accounts` the account badges,
+and move sheets; `settings` the settings page (folders, shortcuts, handoff and security tabs); `accounts` the account badges,
 the accounts page and login flow; `box` the summary line on Live sessions and
-the Box page; `restore` and `update` their banners. `data-view` on `#app`
+the Box page; `usage` the Usage page and the usage blocks a project page reuses (`/api/usage`); `search` the Search page; `needs` the needs-you cards and their answer buttons; `quota` the plan quota bars; `restore` and `update` their banners. `data-view` on `#app`
 switches the Live list and session on narrow screens and a media query shows
 both on wide ones. Selection lives in the URL hash so back/forward and reloads
 behave. Prose uses `--sans`; screens, peeks, names, paths and the uppercase
@@ -131,7 +131,7 @@ older than the finder can't drop them.
 
 Account management is optional and stays a no-op without a working account
 tool. `accountsAvailable()` is true only once `accounts.list` has run cleanly
-for the current config; until then the accounts tab is hidden and no `dir`,
+for the current config; until then the Accounts page and its nav item are hidden and no `dir`,
 `auth status` or login process is spawned. A failing `list` is logged once per
 config and retried every five minutes. The same run builds the dir → name map
 (`accounts.dir` per name) that `accountName()` uses for badges and the active
@@ -150,8 +150,7 @@ pastes it, failures get fixed messages, any pane line holding part of it is
 dropped, and it is never logged or stored.
 
 User-tailored settings (repo roots, send-key shortcuts) belong in
-`~/.config/muxboard/config.json`, never hardcoded — the app has a settings
-sheet for editing them. That file is sent to the client on every poll, so
+`~/.config/muxboard/config.json`, never hardcoded — the Settings page edits them. That file is sent to the client on every poll, so
 nothing secret may go in it: the optional password hash and session secret live
 in `auth.json` beside it, mode 0600, and are never serialised into a response.
 
@@ -277,3 +276,15 @@ into a temporary folder at startup (removed on SIGINT or SIGTERM).
 or a settings tab. It needs no dependency: it drives a headless Chromium over
 the DevTools protocol, found through `CHROME` or the Playwright cache, and
 prints page errors. Compare the same set before and after a UI change.
+
+## Checks
+
+Run these after a change; none needs a server or the network.
+
+- `node --check` on every `.mjs` (`server.mjs`, `lib/`, `bin/`, `scripts/`, `public/js/`).
+- `node scripts/check-history.mjs`: the history API against an index built from the invented transcripts.
+- `python3 history/test_index.py`: the indexer.
+- Screenshots of every page at 390 wide with `scripts/shots.mjs`, before and after a UI change.
+- `public/sw.js` `SHELL` lists exactly the files the shell loads (every module, stylesheet, icon and font), and `VERSION` is bumped for a `public/` change.
+
+`docs/redesign-plan.md` records the design of the current client and history work; it is history, not a to-do list.

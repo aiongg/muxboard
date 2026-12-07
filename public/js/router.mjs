@@ -11,7 +11,7 @@ const appEl = $('#app');
 
 // A parsed hash. legacy marks the old #<name> form and fallback a route no
 // page serves yet; both get rewritten to the canonical hash.
-export function parseHash(hash = location.hash) {
+function parseHash(hash = location.hash) {
   const h = hash.replace(/^#/, '');
   const decode = s => { try { return decodeURIComponent(s) || null; } catch { return null; } };
   if (!h) return { page: 'today', name: null, day: null };
@@ -63,7 +63,7 @@ function hashOf(route) {
   return `#/${route.page}`;
 }
 
-export function nameFromHash() {
+function nameFromHash() {
   return parseHash().name;
 }
 

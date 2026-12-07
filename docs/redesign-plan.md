@@ -1,3 +1,5 @@
+All phases of this plan are done; it stays as a record.
+
 # Muxboard redesign: implementation plan
 
 This plan rebuilds Muxboard's interface around projects and history. It adds

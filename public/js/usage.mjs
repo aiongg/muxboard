@@ -18,7 +18,7 @@ let data = null;
 let seq = 0;
 let error = null;
 
-export function fmtMoney(n) {
+function fmtMoney(n) {
   if (n === null || n === undefined) return '—';
   if (n < 10) return `$${n.toFixed(2)}`;
   return `$${Math.round(n).toLocaleString('en-US')}`;

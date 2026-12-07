@@ -42,7 +42,7 @@ export function contextChart(points, marks, limit) {
 const HOUR = 3_600_000;
 const LEGEND = [['w', 'working'], ['n', 'needs you'], ['i', 'idle'], ['e', 'ended']];
 
-export function hourLabel(t) {
+function hourLabel(t) {
   return String(new Date(t).getHours()).padStart(2, '0');
 }
 
@@ -68,7 +68,7 @@ function barHtml(b, start, span) {
     : `<i class="tl-bar ${b.s}" style="${style}" title="${esc(label)}"></i>`;
 }
 
-export function legendHtml() {
+function legendHtml() {
   return `<p class="tl-key">${LEGEND.map(([s, t]) => `<span><i class="tl-bar ${s}"></i>${t}</span>`).join('')}</p>`;
 }
 

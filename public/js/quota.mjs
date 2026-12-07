@@ -4,7 +4,7 @@
 import { state } from './state.mjs';
 import { esc } from './util.mjs';
 
-export const quotaOf = name => state?.quota?.[name] || null;
+const quotaOf = name => state?.quota?.[name] || null;
 
 const level = pct => (pct >= 95 ? 'bad' : pct >= 80 ? 'warn' : '');
 const resets = ms => {

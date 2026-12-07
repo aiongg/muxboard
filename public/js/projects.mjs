@@ -20,8 +20,8 @@ let loading = null;
 let listedNames = '';  // the live sessions that list was built with
 
 export const projectList = () => projects;
-export const projectOf = key => projects?.find(p => p.key === key) || null;
-export const pinnedKeys = () => conf().projects?.pinned || [];
+const projectOf = key => projects?.find(p => p.key === key) || null;
+const pinnedKeys = () => conf().projects?.pinned || [];
 export const isPinned = key => pinnedKeys().includes(key);
 
 const liveNames = () => (state?.sessions || []).map(s => s.name).sort().join('\n');
@@ -242,7 +242,7 @@ function treeHTML(list, roots) {
 }
 
 let indexHTML = '';
-export function renderIndex(error) {
+function renderIndex(error) {
   if (!projects) {
     indexEl.innerHTML = `<p class="set-hint">${error ? `Projects could not be loaded: ${esc(error)}` : 'Loading projects…'}</p>`;
     indexHTML = '';

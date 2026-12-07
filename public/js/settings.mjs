@@ -13,7 +13,7 @@ const TABS = ['folders', 'shortcuts', 'handoff', 'security'];
 
 // Reflect auth state wherever it shows: the password section swaps between
 // "claim this instance" and "change or remove the existing password".
-export function renderAuth() {
+function renderAuth() {
   const on = !!state?.auth?.enabled;
   $('#pwState').textContent = on
     ? 'A password is required to use this Muxboard.'

@@ -1,21 +1,29 @@
 # Muxboard
 
 A mobile-first PWA for managing [Claude Code](https://code.claude.com) sessions
-that live in tmux on an always-on machine. *(mux, as in multiplexer — the tmux
-kind.)*
+that live in tmux on an always-on machine, and for finding your way back through
+their history. *(mux, as in multiplexer — the tmux kind.)*
 
 It is built for one workflow: your sessions run on a box at home (or a VPS), you
 talk to them from the Claude app on your phone via Remote Control, and you need
-a fast way to **see / start / poke / stop** those sessions from that same phone.
-Muxboard is the session manager, not another terminal.
+a fast way to **see / start / answer / stop** those sessions from that same
+phone, and to look up what an earlier conversation said or cost. Muxboard is
+the session manager and the history browser, not another terminal.
 
 <p align="center">
-  <img src="docs/dashboard.png" alt="Session list: a dozen sessions with status lights, badges and their last screen line" width="290">
-  <img src="docs/session.png" alt="One session: its live terminal screen, a keypad with arrow keys, and send / fresh / stop" width="290">
-  <img src="docs/send-sheet.png" alt="Send sheet with user-defined shortcut chips" width="290">
+  <img src="docs/today.png" alt="Today: sessions that need you, with one button per answer" width="190">
+  <img src="docs/live.png" alt="A live session: its screen, a keypad with arrow keys, and send / fresh / stop" width="190">
+  <img src="docs/project.png" alt="A project page: usage, live sessions and history" width="190">
+  <img src="docs/reader.png" alt="The conversation reader: facts, context chart, subagents and text" width="190">
 </p>
 <p align="center">
-  <img src="docs/desktop.png" alt="Desktop layout: the session list beside the selected session's screen" width="880">
+  <img src="docs/search.png" alt="Search results grouped by conversation" width="190">
+  <img src="docs/usage.png" alt="Usage: tokens per day and by model" width="190">
+  <img src="docs/today-light.png" alt="Today in the light theme" width="190">
+</p>
+<p align="center">
+  <img src="docs/desktop-today.png" alt="Desktop: the menu beside Today" width="440">
+  <img src="docs/desktop-project.png" alt="Desktop: a project page" width="440">
 </p>
 
 Each session is one tmux session running `claude --remote-control`, so it is
@@ -26,13 +34,44 @@ simultaneously:
   `/rewind` and `/clear` included),
 - manageable from this dashboard.
 
-## What the dashboard does
+The menu (a drawer on a phone, a side column on a wide screen) leads to
+**Today**, **Live sessions**, **Search**, **History**, **Usage**, **Accounts**,
+**Box** and **Settings**, and holds a project finder. Muxboard follows your
+system light or dark theme; terminal screens stay dark in both.
+
+## Today
+
+The first page: what needs you, and what happened.
+
+- **Needs you** — a card for each session waiting on a permission prompt, a
+  question or a plan approval, with the prompt as the screen shows it.
+- **Timeline** — one lane per project, one bar per stretch of a session
+  working, waiting for you, idle or ended, for the day (earlier days through the
+  arrows; the status journal keeps 14 days). Conversations Muxboard did not
+  watch appear as ended bars, drawn from the API calls the index recorded.
+- **Projects** by recent activity and the **latest conversations**.
+- A box line (memory use) and, with `usage.quotaDir` set, the plan's 5-hour
+  and weekly percentages per account.
+- The offline, update and reboot-restore banners (below) show here and on Live
+  sessions.
+
+### Answering prompts
+
+A session waiting on a permission prompt with numbered choices shows one button
+per choice, on Today and on its project page. A button sends only that digit.
+The server first reads the session's screen again and refuses unless the
+session still waits on you, the prompt text is the one the card showed
+(compared by hash) and the choice is one of its numbers. Prompts without
+numbered choices only offer **open**; there is no free-text answer.
+
+## Live sessions
 
 - **Session list** — one row per tmux session running Claude: a status light
   (working / idle / needs you), uptime, badges for app-reachability and desktop
   attachment, and the last line on its screen, so a dozen sessions still fit
-  on one phone screen. Tap a row to open it; on a wide screen the list and the
-  open session sit side by side.
+  on one phone screen. Rows group by account when there are several; drag a
+  row to another group to move it. Tap a row to open it; on a wide screen the
+  list and the open session sit side by side.
 - **Live screen** — the open session's terminal (bottom-anchored, scroll up for
   history), with a keypad underneath: arrows, tab, shift+tab, esc and enter,
   for the TUI's menus and permission prompts. On a desktop, click the screen
@@ -72,24 +111,6 @@ simultaneously:
   the session is idle with an empty input line, never past 58 minutes idle, and
   not again until you send the session a new prompt. Each session has an **auto
   handoff** switch; `warmHandoff.enabled` sets its default.
-- **Accounts** — Claude Code picks its account from `CLAUDE_CONFIG_DIR`
-  (unset means `~/.claude`). If your login shell sets it, Muxboard shows each
-  session's account as a badge (`~/.claude-b` shows as `b`), names the account
-  new sessions will start in, and highlights sessions running in a different
-  one. Each session's **restart** can move it to another account. With a single account none of this appears.
-- **Account management** (optional) — with an account tool configured
-  (`accounts.list`, see below), settings gets an **accounts** tab. Each account
-  shows its label (tap to rename), name, email, plan, whether it is logged
-  in and when the login runs out (amber in its last week; read from the
-  account's `.credentials.json`, so not on macOS), with **use** to make it the account new sessions start in and **log in**
-  to sign it in from the phone: Muxboard runs `claude auth login --claudeai`
-  in a hidden tmux session, shows the sign-in URL as a link, and types the code
-  you paste back into that session. A **paste** button fills in the code, and
-  a login still waiting keeps its code box when you come back to the tab. A field below the list creates an account.
-  Without a working `accounts.list` — none configured, or the program missing
-  or failing — the tab, labels, login and add stay hidden and Muxboard runs
-  none of these commands; it logs the failure once and tries again when the
-  config changes or after five minutes.
 - **Stop** — kill the tmux session (tap twice to confirm).
 - **Update + rolling restart** — run `claude update` from the app; sessions
   keep running their old binary until restarted, so Muxboard flags stale
@@ -102,14 +123,219 @@ simultaneously:
 - **Offline screen** — the shell is cached by a service worker, so with the VPN
   off the app still opens, says so, and reconnects by itself.
 
-### Answering prompts from Today
+## Projects
 
-A session waiting on a permission prompt with numbered choices shows a card on
-Today and on its project page, with one button per choice. A button sends only
-that digit. The server first reads the session's screen again and refuses
-unless the session still waits on you, the prompt text is the one the card
-showed (compared by hash) and the choice is one of its numbers. Prompts
-without numbered choices only offer **open**; there is no free-text answer.
+A project is a repository: working folders and git worktrees (including
+`.claude/worktrees/`) fold into their main work tree. The menu's finder filters
+projects, lists the ones you pinned with the star, and the five most recent;
+**All projects** opens the index.
+
+A project page shows its path and branch, a search box limited to the project,
+counts (live now, conversations and tokens in 14 days, tokens today), usage with
+a chart, linked pull requests, its **live sessions** with the same actions as
+Live sessions, worktrees seen, and its conversation history across all
+accounts. **New session here** starts a session in the project: account, effort,
+a new conversation or a past one to resume, and a name. Resuming a context at
+or above `warmHandoff.minTokens` offers **Fresh + restore** beside **Resume**,
+because resuming a large context costs a full cache write. With
+`"prs": { "state": "gh" }` in the config file, pull requests show open or
+merged, looked up through the `gh` command and cached for 30 minutes.
+
+## Search
+
+The Search page (and the search box on a project page) finds earlier
+conversations in every project, or one. Hits are grouped by conversation; each
+group shows the matching passages with the words marked, **Open here** (the
+reader at that passage) and **More like this**. Keyword hits appear at once; when
+embeddings exist, the meaning-based ranking replaces them a moment later. A
+filter limits results to main sessions or includes subagents. The page works
+from the same index as `muxboard search` (below).
+
+**Memory.** Meaning-based ranking runs in one helper process (`embed.py
+serve`) that the server starts on the first such query. It loads the model
+(about 13 s), answers later queries in about 0.2 s, holds about 2 GB while it
+runs, exits after 10 minutes without queries (`MUXBOARD_SEARCH_IDLE` sets the
+seconds), and is not started when box memory is short. When it can't answer,
+the server returns keyword hits and says so.
+
+## History
+
+**History** lists every conversation, newest first, with its title, project,
+accounts, duration, turns, tokens and pull requests, filtered by project or
+account; a project page lists its own. Opening one shows the **reader**: the
+facts (duration, turns, tokens, model, branch, PRs), a **context chart** of the
+context size at each API call with its compactions counted, the subagent tree,
+links to the conversation it continued from and the one that continued it, and
+the text, 40 chunks at a time. A conversation still running has **Open live**.
+
+The data comes from `muxboard history`, a SQLite index of Claude Code's
+transcripts; the server reads it read-only through Node's built-in
+`node:sqlite` (Node 22.13 or newer; on older Node the rest of the app works and
+the history pages say why they are empty). While a history page is in use the
+server runs `update` at idle priority at most every 90 seconds, so recent
+conversations show up without waiting for the timer. A session that stops or
+starts a fresh conversation also starts an update.
+
+**What is indexed.** What you typed and the text Claude wrote back in main
+sessions, plus each subagent's brief and its text replies, in pieces of about
+300–400 tokens. Thinking, tool calls, tool output, injected reminders, hook
+output and compaction summaries are left out, so search for words someone said
+in the conversation, not for file contents or command output.
+
+**Usage and session facts.** The same pass records the token usage of every
+API request (input, output, cache reads and writes, web searches, tool calls),
+the Claude account, git branch, linked pull requests, the conversation a
+`/clear` continued from, and compactions. None of it enters the searchable
+text. `muxboard history stats` shows the number of requests and the dates they
+span.
+
+### Command line search and index
+
+`muxboard search` runs without the server.
+
+```sh
+muxboard history update                  # index new transcript lines
+muxboard search how we rotate the staging keys
+muxboard search --project acme-api --since 30d --mode fts ERR_TLS_CERT
+muxboard search --show 3f2c9a1e:12       # the conversation around a hit
+muxboard history stats
+```
+
+**Search modes.** `--mode fts` is keyword search (SQLite FTS5 with stemming):
+instant, and right for identifiers, file names and error messages. All words
+must appear; with no such piece it falls back to any of them and says so.
+FTS5 syntax (`"exact phrase"`, `prefix*`, `a OR b`) works too. `--mode vec`
+ranks by meaning, and `--mode hybrid` merges both rankings; hybrid is the
+default once embeddings exist. With a server running, hybrid and vec queries
+use its warm helper; otherwise they take a few seconds, because the embedding
+model loads. `--project` matches the project folder, `--since` and `--until`
+take `YYYY-MM-DD` (`--since` also `30d`, `2w`, `3m`), and `--main-only` leaves
+out subagents. At most three hits come from one session. Each hit has a ref
+(`SESSION:CHUNK`, or `AGENT_ID:CHUNK` for a subagent); `--show REF` prints the
+chunks around it and the `claude --resume` command for that session; six
+characters of the id are enough. `--json` prints hits as JSON.
+
+**Embeddings.** `muxboard history embed` computes a vector for each piece with
+[EmbeddingGemma](https://huggingface.co/google/embeddinggemma-2) on the CPU.
+The first pass is slow: about a CPU-day for 70,000 pieces. Later runs embed
+only new pieces and take minutes. A session's last piece waits until the
+session has been idle for an hour. `muxboard history bench 200` times 200
+pieces and projects the full pass.
+
+**Slimming.** Claude Code transcripts keep copies of tool output, images and
+API request records that the conversation doesn't need. `muxboard history slim`
+rewrites transcripts untouched for 30 days (`--days N`) without them, keeping
+the conversation text, so the index keeps its pieces and vectors. Each original is
+first compressed to `~/.local/share/muxboard/slim-backup/` with zstd; nothing
+prunes those backups. A file that grows while it is processed is skipped.
+`--dry-run` reports the savings without writing.
+
+### It stays on your machine
+
+- Secrets of common shapes (API keys, access tokens, private keys, and
+  random-looking values assigned to names like `token` or `password`) are
+  replaced with `[REDACTED]` before anything is stored.
+- The index lives in `~/.local/share/muxboard/history/` (folder mode 0700,
+  `index.db` mode 0600). The model runs locally, queries never leave the
+  machine, and only `embed` downloads the model.
+- To keep projects out, list globs over their folder names in
+  `~/.config/muxboard/history-exclude`, one per line (`#` starts a comment),
+  for example `*-acme-payroll*`. The next update removes them from the index,
+  and slim skips them.
+- Excerpts can still hold personal or business details that redaction misses.
+  Treat search output like the transcripts themselves.
+
+With `CLAUDE_CONFIG_DIR` set, transcripts are read from
+`$CLAUDE_CONFIG_DIR/projects`; symlinks are resolved, so accounts that link one
+projects folder share one index. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` move the
+data and the exclude file, and `MUXBOARD_HISTORY_DIR` points at another index
+folder.
+
+### History requirements
+
+- **python3** (standard library only; its SQLite must include FTS5, as
+  standard builds do) for update, keyword search, `--show`, stats and slim;
+  **zstd** for slim.
+- **[uv](https://docs.astral.sh/uv/)** for embeddings and hybrid or vec
+  search. The first `embed` run installs CPU-only PyTorch and
+  sentence-transformers into uv's cache and downloads the model (about
+  1.5 GB). Without uv, or without embeddings, search uses keywords and says so.
+- Memory: embedding and each hybrid query load the model (about 2 GB).
+  `embed` waits while less than 4 GB is available.
+
+### Keep the index current with systemd timers
+
+`contrib/systemd/` has user units that update the index hourly, embed new
+pieces at a quarter past each hour, and slim weekly (Sunday 04:00), each at
+low CPU and IO priority under a memory cap. They call
+`~/.local/bin/muxboard`; if `command -v muxboard` says otherwise, edit
+`ExecStart` (and add node's and uv's folders to `PATH` if they are not in it).
+
+```sh
+cp contrib/systemd/muxboard-history-* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now muxboard-history-update.timer \
+  muxboard-history-embed.timer muxboard-history-slim.timer
+```
+
+A run that finds the previous one still going exits at once. To run one
+outside the timers under the same cap: `systemd-run --user --scope -p
+MemoryMax=6G muxboard history embed`.
+
+## Usage
+
+The Usage page totals the token use recorded in the index over 7, 14, 30 or 90
+days: tokens, output tokens, cache hit share and subagent share, tokens per day
+(by type or by model), and breakdowns by account, project, model and subagent
+type. Dollar figures are always labelled **API-equiv.**: the same tokens at
+Anthropic API list prices, not a bill, and subscription accounts are not billed
+that way. `usage.prices` in the config file overrides the price table.
+
+## Accounts
+
+Claude Code picks its account from `CLAUDE_CONFIG_DIR` (unset means
+`~/.claude`). If your login shell sets it, Muxboard shows each session's account
+as a badge (`~/.claude-b` shows as `b`), names the account new sessions will
+start in, and highlights sessions running in a different one. Each session's
+**restart** can move it to another account. With a single account none of this
+appears.
+
+With an account tool configured (`accounts.list`, see below), the **Accounts**
+page lists each account with its label (tap to rename), name, email, plan,
+whether it is logged in and when the login runs out (amber in its last week;
+read from the account's `.credentials.json`, so not on macOS). **Use** makes
+it the account new sessions start in. **Log in** signs it in from the phone:
+Muxboard runs `claude auth login --claudeai` in a hidden tmux session, shows
+the sign-in URL as a link, and types the code you paste back into that session.
+A **paste** button fills in the code, and a login still waiting keeps its code
+box when you come back. A field below the list creates an account.
+
+Without a working `accounts.list` — none configured, or the program missing
+or failing — the page, labels, login and add stay hidden and Muxboard runs
+none of these commands; it logs the failure once and tries again when the
+config changes or after five minutes.
+
+## Box
+
+The Box page shows the machine's memory, swap and disk, and the build jobs that
+run on it or wait for memory. A one-line summary sits at the top of Live
+sessions and in the menu. Jobs appear when a wrapper such as `build-slot` asks
+the control socket for admission before it starts a build or test job
+(`/job/admit`, then `/job/started` and `/job/end`); without one, the page shows
+memory only.
+
+## Settings
+
+Settings has four tabs, kept in the URL (`#/settings/<tab>`):
+
+- **folders** — the roots offered when starting a session.
+- **shortcuts** — the chips of the send sheet.
+- **handoff** — the warm handoff defaults and the fresh command.
+- **security** — the password and **log out** (see *Password*).
+
+A line of layout diagnostics (viewport and safe-area sizes) sits at the bottom,
+for debugging phone layouts. The settings are stored in `config.json` (see
+*Configure*).
 
 ## Command line
 
@@ -126,7 +352,7 @@ muxboard watch                   # report sessions that wait for input
 ```
 
 `muxboard search` and `muxboard history` search and maintain the index of past
-conversations without the server; see *Session history and search* below.
+conversations without the server; see *Search* and *History* above.
 
 `new` starts a session in a folder under `~`, named after the folder unless
 `--name` is given, in the active account unless `--account` is given.
@@ -189,138 +415,6 @@ decides where it is clear (a numbered choice dialog, the trust dialog, "esc to
 interrupt"); hooks decide otherwise. "Working" from a hook lapses after two
 minutes without an event, because an interrupted turn sends no `Stop`.
 
-## Session history and search
-
-`muxboard search` finds earlier Claude Code conversations in every project,
-from a local SQLite index of the transcripts in `~/.claude/projects`. It runs
-without the server.
-
-```sh
-muxboard history update                  # index new transcript lines
-muxboard search how we rotate the staging keys
-muxboard search --project acme-api --since 30d --mode fts ERR_TLS_CERT
-muxboard search --show 3f2c9a1e:12       # the conversation around a hit
-muxboard history stats
-```
-
-**What is indexed.** What you typed and the text Claude wrote back in main
-sessions, plus each subagent's brief and its text replies, in pieces of about
-300–400 tokens. Thinking, tool calls, tool output, injected reminders, hook
-output and compaction summaries are left out, so search for words someone said
-in the conversation, not for file contents or command output.
-
-**Usage and session facts.** The same pass records the token usage of every
-API request (input, output, cache reads and writes, web searches, tool calls),
-the Claude account, git branch, linked pull requests, the conversation a
-`/clear` continued from, and compactions. None of it enters the searchable
-text. `muxboard history stats` shows the number of requests and the dates they
-span.
-
-**Search modes.** `--mode fts` is keyword search (SQLite FTS5 with stemming):
-instant, and right for identifiers, file names and error messages. All words
-must appear; with no such piece it falls back to any of them and says so.
-FTS5 syntax (`"exact phrase"`, `prefix*`, `a OR b`) works too. `--mode vec`
-ranks by meaning, and `--mode hybrid` merges both rankings; hybrid is the
-default once embeddings exist and takes a few seconds per query, because it
-loads the embedding model. `--project` matches the project folder, `--since`
-and `--until` take `YYYY-MM-DD` (`--since` also `30d`, `2w`, `3m`), and
-`--main-only` leaves out subagents. At most three hits come from one session.
-Each hit has a ref (`SESSION:CHUNK`, or `AGENT_ID:CHUNK` for a subagent);
-`--show REF` prints the chunks around it and the `claude --resume` command for
-that session; six characters of the id are enough. `--json` prints hits as
-JSON.
-
-In the server, `GET /api/search` runs the keyword search directly on the index
-and, with `mode=hybrid`, asks a helper process (`embed.py serve`) for the
-merged ranking. The helper loads the model on the first such query (about
-13 s) and answers later ones in about 0.2 s; it holds about 2 GB while it
-runs and exits after 10 minutes without queries (`MUXBOARD_SEARCH_IDLE` sets
-the seconds). When it can't answer, the server returns keyword hits and says so.
-
-**Embeddings.** `muxboard history embed` computes a vector for each piece with
-[EmbeddingGemma](https://huggingface.co/google/embeddinggemma-2) on the CPU.
-The first pass is slow: about a CPU-day for 70,000 pieces. Later runs embed
-only new pieces and take minutes. A session's last piece waits until the
-session has been idle for an hour. `muxboard history bench 200` times 200
-pieces and projects the full pass.
-
-**Slimming.** Claude Code transcripts keep copies of tool output, images and
-API request records that the conversation doesn't need. `muxboard history slim`
-rewrites transcripts untouched for 30 days (`--days N`) without them, keeping
-the conversation text, so the index keeps its pieces and vectors. Each original is
-first compressed to `~/.local/share/muxboard/slim-backup/` with zstd; nothing
-prunes those backups. A file that grows while it is processed is skipped.
-`--dry-run` reports the savings without writing.
-
-### It stays on your machine
-
-- Secrets of common shapes (API keys, access tokens, private keys, and
-  random-looking values assigned to names like `token` or `password`) are
-  replaced with `[REDACTED]` before anything is stored.
-- The index lives in `~/.local/share/muxboard/history/` (folder mode 0700,
-  `index.db` mode 0600). The model runs locally, queries never leave the
-  machine, and only `embed` downloads the model.
-- To keep projects out, list globs over their folder names in
-  `~/.config/muxboard/history-exclude`, one per line (`#` starts a comment),
-  for example `*-acme-payroll*`. The next update removes them from the index,
-  and slim skips them.
-- Excerpts can still hold personal or business details that redaction misses.
-  Treat search output like the transcripts themselves.
-
-With `CLAUDE_CONFIG_DIR` set, transcripts are read from
-`$CLAUDE_CONFIG_DIR/projects`; symlinks are resolved, so accounts that link one
-projects folder share one index. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` move the
-data and the exclude file, and `MUXBOARD_HISTORY_DIR` points at another index
-folder.
-
-### In the app
-
-The server reads the same index, read-only, through Node's built-in
-`node:sqlite` (Node 22.13 or newer; on older Node the rest of the app works and
-the history screens say why they are empty). While a history screen is in use
-it runs `update` at idle priority at most every 90 seconds, so recent
-conversations show up without waiting for the timer. Its routes:
-
-| Route | Returns |
-|---|---|
-| `GET /api/projects` | Every project (working folders folded into their repository, worktrees included): live sessions, last activity, tokens today and in 14 days, conversation counts |
-| `GET /api/projects/<key>` | One project: branch, live sessions, worktrees seen, the same counts |
-| `GET /api/conversations?project=&account=&before=&limit=` | Conversations, newest first, with title, project, worktree, accounts, times, turns, tokens, PRs and the live session holding it; `next` is the `before` of the next page |
-| `GET /api/conversations/<id>` | One conversation (or subagent): model, branch, earlier and later conversations, subagents, context per call, compactions, usage by model |
-| `GET /api/conversations/<id>/chunks?from=&n=` | The indexed (redacted) text split into messages, with the tools used in each part |
-| `GET /api/sessions/name?dir=` | The name a new session in that folder gets |
-
-### Requirements
-
-- **python3** (standard library only; its SQLite must include FTS5, as
-  standard builds do) for update, keyword search, `--show`, stats and slim;
-  **zstd** for slim.
-- **[uv](https://docs.astral.sh/uv/)** for embeddings and hybrid or vec
-  search. The first `embed` run installs CPU-only PyTorch and
-  sentence-transformers into uv's cache and downloads the model (about
-  1.5 GB). Without uv, or without embeddings, search uses keywords and says so.
-- Memory: embedding and each hybrid query load the model (about 2 GB).
-  `embed` waits while less than 4 GB is available.
-
-### Keep it current with systemd timers
-
-`contrib/systemd/` has user units that update the index hourly, embed new
-pieces at a quarter past each hour, and slim weekly (Sunday 04:00), each at
-low CPU and IO priority under a memory cap. They call
-`~/.local/bin/muxboard`; if `command -v muxboard` says otherwise, edit
-`ExecStart` (and add node's and uv's folders to `PATH` if they are not in it).
-
-```sh
-cp contrib/systemd/muxboard-history-* ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now muxboard-history-update.timer \
-  muxboard-history-embed.timer muxboard-history-slim.timer
-```
-
-A run that finds the previous one still going exits at once. To run one
-outside the timers under the same cap: `systemd-run --user --scope -p
-MemoryMax=6G muxboard history embed`.
-
 ## Requirements
 
 - **Linux.** Session and version detection read `/proc`, so macOS is not
@@ -348,13 +442,6 @@ your phone* below.
 
 ## Configure
 
-<p align="center">
-  <img src="docs/settings.gif" alt="Settings sheet cycling through its folders, shortcuts, and security sections" width="290">
-</p>
-
-Muxboard follows your system light/dark theme; the terminal screens stay dark in
-both.
-
 Settings live in `~/.config/muxboard/config.json`, editable from the app or
 by hand:
 
@@ -377,7 +464,8 @@ by hand:
     "labels": { "work": "Work (max)" }
   },
   "projects": { "pinned": ["~/projects/acme-api"] },
-  "usage": { "quotaDir": "~/.local/state/claude-quota" }
+  "usage": { "quotaDir": "~/.local/state/claude-quota" },
+  "prs": { "state": "gh" }
 }
 ```
 
@@ -398,7 +486,7 @@ by hand:
   answer's input plus cache-read and cache-write tokens; `command` is a slash
   command or plain text, one line, 200 chars. Point it at a skill that writes a
   handoff file.
-- **`accounts`** — multiple Claude accounts (see *Accounts* above).
+- **`accounts`** — multiple Claude accounts (see *Accounts* above; the **Accounts** page needs `list`).
   `list`, `use`, `dir` and `add` are optional commands, each an argv
   array run without a shell (a leading `~/` in the program path is expanded).
   They are read from the config file only: saving settings from the app keeps
@@ -441,8 +529,13 @@ by hand:
   `written_at` is epoch seconds, epoch milliseconds or an ISO time. A file
   older than 20 minutes is ignored, so a stopped writer never shows an old
   number. The 5-hour and weekly percentages then show in the menu, on Today
-  and on the account buttons of "new session here". Without `quotaDir` nothing
-  of this appears. `usage.prices` overrides the price table of the Usage page.
+  and on the account buttons of **New session here**. Without `quotaDir` nothing
+  of this appears. `usage.prices` overrides the price table of the Usage
+  page: an object keyed by model id prefix, each value an object with `input`,
+  `output`, `cacheRead`, `cacheWrite5m` and `cacheWrite1h` in US dollars per
+  million tokens.
+- **`prs`** — read from the config file only. `"state": "gh"` makes project
+  pages look up the state of linked pull requests with `gh` (cached 30 minutes).
 
 Environment overrides:
 
@@ -583,6 +676,8 @@ No build step; the frontend is vanilla HTML/CSS/JS in `public/`.
 ```sh
 node scripts/demo.mjs    # http://127.0.0.1:8801 — the UI with invented sessions and history
 node scripts/check-history.mjs   # the history API against an invented index
+python3 history/test_index.py    # the indexer's behaviour test
+node scripts/shots.mjs --url 'http://127.0.0.1:8801/#/' --name today   # PNGs at 390 and 1440 wide, dark and light
 pnpm icons               # re-render icons from public/icons/icon.svg (needs sharp)
 ```
 
