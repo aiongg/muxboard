@@ -1,9 +1,9 @@
 // The session list, the selected session's screen and its actions.
 
-import { accountBadge, accountsShown, acctLabel } from './accounts.mjs';
+import { accountsShown, acctLabel } from './accounts.mjs';
 import { api, toast } from './api.mjs';
-import { boxBadges } from './box.mjs';
 import { page, select, selected } from './router.mjs';
+import { badges, disarm, doSend, freshSession, isArmed, lastLine, relaunchSession, stopSession, twoTap } from './rows.mjs';
 import { askMove, backdrop, closeSheets, openSendSheet } from './sheets.mjs';
 import { poll, state } from './state.mjs';
 import { $, age, esc, wide } from './util.mjs';
@@ -16,8 +16,6 @@ const screenEl = $('#dScreen');
 const screenText = $('#dScreenText');
 
 export let sendRect = null; // where the send button last laid out, while a session was open
-
-const armed = new Map();      // "stop:name" / "fresh:name" / "restart:name" -> disarm timer for two-tap confirm
 
 // ------------------------------------------------------------------- list
 
@@ -296,17 +294,7 @@ function updateRow(row, s) {
   row.querySelector('.age').textContent = age(s.createdAt);
   // Grouped rows sit under their account's header, so they carry no account badge.
   row.querySelector('.row-sub').innerHTML = `<span class="row-repo">${esc(s.repo)}</span>${badges(s, !rowsEl.classList.contains('grouped'))}`;
-  // The last thing on screen, so a glance at the list says what each one is up to.
-  const last = s.peek.map(l => l.trim()).filter(Boolean).at(-1) || '';
-  row.querySelector('.row-last').textContent = last;
-}
-
-function badges(s, withAccount = true) {
-  return `${withAccount ? accountBadge(s) : ''}${boxBadges(s)}${s.remoteControl ? '<span class="badge app">app</span>' : ''}
-      ${s.attached ? '<span class="badge tty">tty</span>' : ''}
-      ${s.status === 'attention' ? '<span class="badge state-word">needs you</span>' : ''}
-      ${state.claude?.pending?.includes(s.name) ? '<span class="badge queued">restart queued</span>'
-        : s.stale ? `<span class="badge stale">${esc(s.version || 'old')}</span>` : ''}`;
+  row.querySelector('.row-last').textContent = lastLine(s);
 }
 
 // ----------------------------------------------------------------- detail
@@ -410,16 +398,6 @@ $('#dControl').addEventListener('change', async e => {
 
 // ----------------------------------------------------------------- actions
 
-export async function doSend(name, payload, doneMsg) {
-  try {
-    await api(`/api/sessions/${encodeURIComponent(name)}/keys`, { method: 'POST', body: payload });
-    if (doneMsg) toast(`${name}: ${doneMsg}`);
-    setTimeout(poll, doneMsg ? 600 : 350);
-  } catch (e) {
-    toast(e.message, true);
-  }
-}
-
 // A single keypress — arrows to pick a menu option, enter, esc. No toast: the
 // screen itself shows the result a moment later.
 function sendKey(key) {
@@ -443,39 +421,22 @@ document.addEventListener('keydown', e => {
 
 $('#sendBtn').addEventListener('click', () => { if (selected) openSendSheet(selected); });
 
-// Disruptive actions take two taps: the first arms the button for 3s.
-function twoTap(act, btn, run) {
-  const key = `${act}:${selected}`;
-  if (armed.has(key)) {
-    clearTimeout(armed.get(key));
-    armed.delete(key);
-    syncActionButtons();
-    run(selected);
-  } else {
-    armed.set(key, setTimeout(() => { armed.delete(key); syncActionButtons(); }, 3000));
-    syncActionButtons();
-  }
+// Disruptive actions take two taps (rows.mjs) on the session shown.
+function tapAction(act, run) {
+  const name = selected;
+  twoTap(`${act}:${name}`, () => run(name), syncActionButtons);
 }
 
 function syncActionButtons() {
   const labels = { fresh: 'fresh', stop: 'stop', restart: 'restart' };
   for (const [act, btn] of [['fresh', $('#freshBtn')], ['stop', $('#stopBtn')], ['restart', $('#restartBtn')]]) {
-    const on = armed.has(`${act}:${selected}`);
+    const on = isArmed(`${act}:${selected}`);
     btn.textContent = on ? (act === 'restart' && restartKillsJobs ? 'kill jobs — sure?' : 'sure?') : labels[act];
     btn.classList.toggle('armed', on);
   }
 }
 
-// Roll the session over to a fresh context: the server captures the
-// transcript UUID, /clear s, and invokes the restore skill.
-$('#freshBtn').addEventListener('click', e => twoTap('fresh', e.currentTarget, name => {
-  api(`/api/sessions/${encodeURIComponent(name)}/rollover`, { method: 'POST' })
-    .then(() => { toast(`${name}: fresh chat — restoring from the transcript`); setTimeout(poll, 800); })
-    .catch(e => toast(e.message, true));
-}));
-
-// A request the client gave up on may still be working on the server.
-export const stillRunning = e => e.name === 'AbortError' ? 'may still be running; check the list' : e.message;
+$('#freshBtn').addEventListener('click', () => tapAction('fresh', freshSession));
 
 // The picker defaults to the session's own account each time a session is
 // shown, and keeps the user's pick across polls.
@@ -493,7 +454,7 @@ function renderRestartAccounts(s, fresh) {
   }
 }
 $('#restartAcct').addEventListener('change', () => {
-  armed.forEach((t, k) => k.startsWith('restart:') && (clearTimeout(t), armed.delete(k)));
+  disarm('restart:');
   syncActionButtons();
 });
 
@@ -502,11 +463,11 @@ $('#restartAcct').addEventListener('change', () => {
 // Restarting kills background shells and agents. The armed label says so,
 // and only a restart armed that way may kill them.
 let restartKillsJobs = false;
-$('#restartBtn').addEventListener('click', e => {
-  if (!armed.has(`restart:${selected}`)) {
+$('#restartBtn').addEventListener('click', () => {
+  if (!isArmed(`restart:${selected}`)) {
     restartKillsJobs = state?.sessions?.find(x => x.name === selected)?.status === 'background';
   }
-  twoTap('restart', e.currentTarget, restartSession);
+  tapAction('restart', restartSession);
 });
 
 function restartSession(name) {
@@ -514,20 +475,4 @@ function restartSession(name) {
   relaunchSession(name, sel.hidden ? null : sel.value || null, restartKillsJobs);
 }
 
-export function relaunchSession(name, account, killJobs) {
-  toast(`${name}: restarting…`);
-  api(`/api/sessions/${encodeURIComponent(name)}/restart`, { method: 'POST', body: { account, killJobs }, timeout: 60000 })
-    .then(r => {
-      const where = r.account ? ` in ${acctLabel(r.account)}` : '';
-      const prev = r.uuid ? ` — previous conversation ${r.uuid.slice(0, 8)}` : '';
-      toast(r.resumed ? `${name}: restarted${where}` : `${name}: restarted${where}, new conversation${prev}`);
-      setTimeout(poll, 800);
-    })
-    .catch(e => toast(`${name}: ${stillRunning(e)}`, true));
-}
-
-$('#stopBtn').addEventListener('click', e => twoTap('stop', e.currentTarget, name => {
-  api(`/api/sessions/${encodeURIComponent(name)}`, { method: 'DELETE' })
-    .then(() => { toast(`${name} stopped`); poll(); })
-    .catch(e => toast(e.message, true));
-}));
+$('#stopBtn').addEventListener('click', () => tapAction('stop', stopSession));

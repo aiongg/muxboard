@@ -3,7 +3,10 @@
 import { renderAccountLine } from './accounts.mjs';
 import { api, toast } from './api.mjs';
 import { renderBox } from './box.mjs';
+import { renderHistoryLive } from './history.mjs';
 import { renderDetail, renderRows } from './live.mjs';
+import { renderProjectLive } from './project.mjs';
+import { renderFinder, renderProjectsLive } from './projects.mjs';
 import { renderRestore } from './restore.mjs';
 import { page } from './router.mjs';
 import { refreshSettings } from './settings.mjs';
@@ -102,6 +105,7 @@ $('#logoutBtn').addEventListener('click', async () => {
 
 function render() {
   renderNav();
+  renderFinder();
   renderUpdate();
   renderRestore();
   renderBox();
@@ -111,6 +115,9 @@ function render() {
   renderFolders();
   renderChips();
   if (page === 'settings') refreshSettings();
+  else if (page === 'project') renderProjectLive();
+  else if (page === 'projects') renderProjectsLive();
+  else if (page === 'history') renderHistoryLive();
 }
 
 export const conf = () => state?.config || { roots: [], shortcuts: [] };

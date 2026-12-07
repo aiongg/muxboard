@@ -359,7 +359,8 @@ by hand:
     "dir": ["~/bin/accounts", "dir", "{name}"],
     "add": ["~/bin/accounts", "add", "{name}"],
     "labels": { "work": "Work (max)" }
-  }
+  },
+  "projects": { "pinned": ["~/projects/acme-api"] }
 }
 ```
 
@@ -404,6 +405,9 @@ by hand:
 
   Muxboard only runs the login shell when `list` works or some session uses a
   non-default account.
+- **`projects`** — `pinned` lists the projects pinned in the menu's project
+  finder (at most 20), as project folders with `~` for home. The app's star
+  buttons edit it, so the pins are the same on every device.
 
 Environment overrides:
 

@@ -2,7 +2,7 @@
 
 import { acctLabel } from './accounts.mjs';
 import { api, toast } from './api.mjs';
-import { doSend, relaunchSession } from './live.mjs';
+import { doSend, relaunchSession } from './rows.mjs';
 import { conf, poll, state } from './state.mjs';
 import { $, esc } from './util.mjs';
 
@@ -125,6 +125,12 @@ function dismissSheet(sheet) {
   sheet.addEventListener('transitionend', finish);
   setTimeout(finish, 240);
   sheet.style.transform = 'translateY(110%)';
+}
+
+// A project page's "new session here" opens the sheet with its folder filled in.
+export function openNewSheet(dir) {
+  $('#customDir').value = dir;
+  openSheet(newSheet);
 }
 
 $('#newBtn').addEventListener('click', () => openSheet(newSheet));

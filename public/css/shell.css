@@ -45,12 +45,31 @@
   font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
   color: var(--muted); padding: 10px 20px 6px;
 }
-.finder-soon {
-  display: flex; align-items: center; gap: 10px;
-  margin: 0 12px; padding: 10px 12px;
-  border: 1px dashed var(--line); border-radius: 10px;
-  font-size: 13px; line-height: 1.4; color: var(--muted);
+
+/* The project finder: a filter over every project, then pinned, recent and
+   All projects. Collapsed on a desktop it keeps only the pins, as initials. */
+.find {
+  display: flex; align-items: center; gap: 8px;
+  margin: 6px 12px 4px; padding: 0 12px; min-height: 40px;
+  background: var(--panel-up); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--muted);
 }
+.find:focus-within { outline: 2px solid var(--amber); border-color: transparent; }
+.find input {
+  flex: 1; min-width: 0; height: 38px;
+  font: 14px var(--sans); color: var(--cream);
+  background: none; border: none; outline: none;
+}
+.find input::placeholder { color: var(--muted); }
+.find input::-webkit-search-cancel-button { filter: grayscale(1); }
+.finder-none { padding: 8px 20px; font-size: 13px; color: var(--muted); }
+.navi.pj { min-height: 38px; font-family: var(--mono); font-size: 14px; }
+.navi.pj .ic.star { color: var(--amber); fill: currentColor; }
+.navi.more { min-height: 38px; font-size: 13px; color: var(--muted); }
+.pj-ini { display: none; }
+.pj-dots { display: flex; align-items: center; gap: 4px; flex: none; }
+.pj-dots .status { width: 7px; height: 7px; }
+.pj-more { font: 11px var(--mono); color: var(--muted); }
 .nav-div { height: 1px; background: var(--line); margin: 10px 14px; }
 
 .navi {
@@ -99,7 +118,13 @@
   .frame[data-nav="collapsed"] .nav { width: 64px; }
   .frame[data-nav="collapsed"] .nav-head { justify-content: center; padding-left: 0; padding-right: 0; }
   .frame[data-nav="collapsed"] .nav-head .wordmark,
-  .frame[data-nav="collapsed"] .finder,
+  .frame[data-nav="collapsed"] .find,
+  .frame[data-nav="collapsed"] .finder .nav-grp,
+  .frame[data-nav="collapsed"] .pj-recent,
+  .frame[data-nav="collapsed"] .pj-hits,
+  .frame[data-nav="collapsed"] .finder-none,
+  .frame[data-nav="collapsed"] .pj-ic,
+  .frame[data-nav="collapsed"] .pj-dots,
   .frame[data-nav="collapsed"] .navi-label,
   .frame[data-nav="collapsed"] .navi-n { display: none; }
   .frame[data-nav="collapsed"] .nav-toggle .when-open { display: none; }
@@ -108,6 +133,10 @@
   .frame[data-nav="collapsed"] .nav-scroll { padding-top: 10px; }
   .frame[data-nav="collapsed"] .navi { justify-content: center; width: 44px; padding: 0; margin: 4px auto; }
   .frame[data-nav="collapsed"] .navi-dot { position: absolute; top: 7px; right: 7px; box-shadow: 0 0 0 2px var(--panel); }
+  .frame[data-nav="collapsed"] .pj-ini {
+    display: block; font: 700 13px var(--mono); letter-spacing: .02em; text-transform: lowercase;
+  }
+  .frame[data-nav="collapsed"] .finder { padding-bottom: 6px; border-bottom: 1px solid var(--line); margin: 0 10px 6px; }
 }
 
 /* ---------------------------------------------------- pages beside the list */

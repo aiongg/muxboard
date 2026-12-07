@@ -32,7 +32,8 @@ The client is native ES modules under `public/js/`, loaded by `index.html` as
 listed in `SHELL` in `public/sw.js`. `util` (`$`, `esc`, `age`), `api` (`api`,
 `toast`) and `state` (the polled `state`, the offline and password screens,
 `render()`) are the base. `router` owns the hash and the shown `page`: `#/live`
-and `#/live/<name>`, `#/accounts`, `#/box`, `#/settings` and
+and `#/live/<name>`, `#/projects`, `#/p/<key>` (the project key URL-encoded),
+`#/history`, `#/accounts`, `#/box`, `#/settings` and
 `#/settings/<tab>` are served, any other hash falls back to `#/live`, and the
 old `#<name>` form is rewritten to `#/live/<name>`. `shell` is the frame: the
 nav (a drawer behind the menu button under 880 px; a side column on wider
@@ -40,7 +41,15 @@ screens, collapsed to icons below 1440 px unless `muxboard.nav` in
 localStorage saved a choice), the app bar title, the nav counts, and page
 switching; in-app links are plain `<a href="#/…">` that it routes. `live`
 holds the session list (`#rows`, account groups, drag to move), the detail
-pane (`#detailBody`) and the keypad and action buttons; `sheets` the new, send
+pane (`#detailBody`) and the keypad and action buttons; `rows` what every
+view of a live session shares (badges, two-tap arming, and the send, fresh,
+restart, stop and move calls), used by Live sessions and the project page;
+`projects` the `/api/projects` list, the project finder in the nav (filter,
+pins, the five most recent) and the Projects index; `project` the project
+page, whose live sessions are named by `/api/projects/<key>` and drawn from
+the polled state by session name, and which fetches again when the set of
+live sessions changes; `history` the conversation lists (History page and a
+project's history); `sheets` the new, send
 and move sheets; `settings` the settings page; `accounts` the account badges,
 the accounts page and login flow; `box` the summary line on Live sessions and
 the Box page; `restore` and `update` their banners. `data-view` on `#app`
@@ -109,7 +118,10 @@ context the new account can see, otherwise fresh plus the restore command once
 `waitForPrompt()` sees an empty input box. A failed relaunch is retried once
 in the old account. `accounts.list`, `use`, `dir` and `add` run programs, so
 only the config file on disk sets them; `saveConfig()` ignores the client's
-values and takes only `accounts.labels` (display names) from it.
+values and takes only `accounts.labels` (display names) from it. Pinned
+projects (`projects.pinned`, at most 20 project keys) also come from the
+client; a save without `projects` keeps the pins on disk, so a client shell
+older than the finder can't drop them.
 
 Account management is optional and stays a no-op without a working account
 tool. `accountsAvailable()` is true only once `accounts.list` has run cleanly

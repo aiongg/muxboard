@@ -11,6 +11,7 @@ import { join, resolve, dirname, extname, basename, sep } from 'node:path';
 import { homedir, hostname } from 'node:os';
 import { scryptSync, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { createRoutes } from './lib/routes.mjs';
+import { PROJECT_KEY } from './lib/projects.mjs';
 
 const exec = promisify(execFile);
 
@@ -168,6 +169,7 @@ const defaultConfig = () => ({
   rolloverCommand: DEFAULT_ROLLOVER_COMMAND,
   warmHandoff: { ...DEFAULT_WARM_HANDOFF },
   accounts: { ...DEFAULT_ACCOUNTS },
+  projects: { pinned: [] },
 });
 
 // Named keys a chip or the keypad may press, mapped to tmux key names.
@@ -200,7 +202,17 @@ function normalizeConfig(raw) {
     roots: roots.length ? roots : def.roots, shortcuts, rolloverCommand,
     warmHandoff: cleanWarmHandoff(raw?.warmHandoff),
     accounts: cleanAccounts(raw?.accounts),
+    projects: cleanProjects(raw?.projects),
   };
+}
+
+// Pinned projects are project keys (the folder, ~ for home), shown in the
+// project finder on every device. Display-only, so the client may set them.
+function cleanProjects(raw) {
+  const pinned = Array.isArray(raw?.pinned)
+    ? raw.pinned.filter(k => typeof k === 'string' && k.length <= 400 && PROJECT_KEY.test(k))
+    : [];
+  return { pinned: [...new Set(pinned)].slice(0, 20) };
 }
 
 // idleMinutes stops short of the one-hour cache TTL, so the handoff turn still
@@ -258,11 +270,13 @@ async function loadConfig() {
 async function saveConfig(raw) {
   const cfg = normalizeConfig(raw);
   // The account commands run programs, so only the file on disk sets them;
-  // whatever a client sends for them is ignored. Labels come from the client.
+  // whatever a client sends for them is ignored. Labels and pins come from the
+  // client; one that sends no pins (a shell older than the finder) keeps them.
   let stored = null;
   try { stored = JSON.parse(await readFile(CONFIG_FILE, 'utf8')); } catch { /* none yet */ }
   const { list, use, dir, add } = cleanAccounts(stored?.accounts);
   cfg.accounts = { ...cfg.accounts, list, use, dir, add };
+  if (raw?.projects === undefined) cfg.projects = cleanProjects(stored?.projects);
   for (const r of cfg.roots) expandDir(r); // same $HOME rule as session dirs
   configCache = cfg;
   await mkdir(CONFIG_DIR, { recursive: true });

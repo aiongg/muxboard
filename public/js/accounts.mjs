@@ -1,7 +1,7 @@
 // Account badges and groups, the accounts page and the login flow.
 
 import { api, toast } from './api.mjs';
-import { stillRunning } from './live.mjs';
+import { stillRunning } from './rows.mjs';
 import { saveConfig } from './settings.mjs';
 import { conf, poll, state } from './state.mjs';
 import { $, esc } from './util.mjs';

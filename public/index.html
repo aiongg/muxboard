@@ -15,6 +15,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/css/shell.css">
+  <link rel="stylesheet" href="/css/project.css">
 </head>
 <body>
 
@@ -28,6 +29,9 @@
     <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v4.5h-4.5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   </svg>
 
   <div id="app" class="frame" data-page="live" data-view="list" data-nav="expanded" data-drawer="closed">
@@ -45,13 +49,20 @@
       </div>
       <div class="nav-scroll">
         <div class="finder" id="finder">
-          <p class="nav-grp">Projects</p>
-          <p class="finder-soon"><svg class="ic sm"><use href="#i-folder"/></svg>Pinned and recent projects show here.</p>
+          <label class="find">
+            <svg class="ic sm"><use href="#i-search"/></svg>
+            <input id="findInput" type="search" placeholder="Find a project" autocomplete="off" autocapitalize="off"
+                   spellcheck="false" enterkeyhint="go" aria-label="Find a project">
+          </label>
+          <div id="finderList" class="finder-list"></div>
         </div>
         <div class="nav-div" role="separator"></div>
         <a class="navi" href="#/live" data-nav="live" title="Live sessions">
           <svg class="ic"><use href="#i-term"/></svg><span class="navi-label">Live sessions</span>
           <span class="navi-dot" id="navLiveDot" hidden></span><span class="navi-n" id="navLiveN"></span>
+        </a>
+        <a class="navi" href="#/history" data-nav="history" title="History">
+          <svg class="ic"><use href="#i-clock"/></svg><span class="navi-label">History</span>
         </a>
         <a class="navi" href="#/accounts" data-nav="accounts" id="navAccounts" title="Accounts" hidden>
           <svg class="ic"><use href="#i-user"/></svg><span class="navi-label">Accounts</span>
@@ -159,6 +170,18 @@
             </div>
           </div>
         </section>
+      </section>
+
+      <section class="page doc-page" data-page="projects" aria-label="Projects" hidden>
+        <div class="doc" id="projectsPage"></div>
+      </section>
+
+      <section class="page doc-page" data-page="project" aria-label="Project" hidden>
+        <div class="doc pj-doc" id="projectPage"></div>
+      </section>
+
+      <section class="page doc-page" data-page="history" aria-label="History" hidden>
+        <div class="doc" id="historyPage"></div>
       </section>
 
       <section class="page doc-page" data-page="accounts" aria-label="Accounts" hidden>

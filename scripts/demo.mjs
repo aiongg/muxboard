@@ -6,8 +6,8 @@
 //   node scripts/demo.mjs        # http://127.0.0.1:8801
 //
 // Every action is a no-op that just reports success, except that switching,
-// adding and labelling accounts, the fake login flow and reopening a session
-// update the invented state. The history and project API is the real
+// adding and labelling accounts, pinning projects, the fake login flow and
+// reopening a session update the invented state. The history and project API is the real
 // lib/routes.mjs over an index built from invented transcripts
 // (scripts/demo-history.mjs) in a temporary folder removed on exit.
 
@@ -153,6 +153,7 @@ const CONFIG = {
     add: ['claude-account', 'add', '{name}'],
     labels: { a: 'personal', b: 'work' },
   },
+  projects: { pinned: ['~/projects/acme-api', '~/projects/docs-site'] },
 };
 
 // Invented machine load that drifts a little on every poll.
@@ -259,9 +260,13 @@ createServer(async (req, res) => {
 
   if (pathname === '/api/state') return send(res, 200, state());
   if (pathname === '/api/config' && req.method === 'PUT') {
-    const labels = (await readJson(req)).accounts?.labels || {};
+    const body = await readJson(req);
+    const labels = body.accounts?.labels || {};
     CONFIG.accounts.labels = Object.fromEntries(Object.entries(labels)
       .map(([k, v]) => [k, String(v).trim().slice(0, 32)]).filter(([, v]) => v));
+    if (Array.isArray(body.projects?.pinned)) {
+      CONFIG.projects.pinned = [...new Set(body.projects.pinned.filter(k => typeof k === 'string' && k.length <= 400))].slice(0, 20);
+    }
     return send(res, 200, CONFIG);
   }
   if (pathname === '/api/config') return send(res, 200, CONFIG);

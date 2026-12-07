@@ -3,6 +3,9 @@
 
 import { renderAccountSettings } from './accounts.mjs';
 import { boxLevel, renderBoxPage } from './box.mjs';
+import { openHistoryPage } from './history.mjs';
+import { openProject } from './project.mjs';
+import { openProjectsPage, renderFinder } from './projects.mjs';
 import { go, liveHash } from './router.mjs';
 import { openSettingsPage } from './settings.mjs';
 import { state } from './state.mjs';
@@ -18,7 +21,7 @@ const navToggle = $('#navToggle');
 const roomy = matchMedia('(min-width: 1440px)');
 const NAV_KEY = 'muxboard.nav';
 
-const TITLES = { live: 'Live sessions', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
+const TITLES = { live: 'Live sessions', projects: 'Projects', project: 'Project', history: 'History', accounts: 'Accounts', box: 'Box', settings: 'Settings' };
 
 function savedNav() {
   try { return localStorage.getItem(NAV_KEY); } catch { return null; }
@@ -39,7 +42,7 @@ function setDrawer(open, focus = false) {
   appEl.dataset.drawer = open ? 'open' : 'closed';
   scrim.hidden = !open;
   menuBtn.setAttribute('aria-expanded', String(open));
-  if (open && focus) navEl.querySelector('.navi.on, .navi')?.focus({ preventScroll: true });
+  if (open && focus) (navEl.querySelector('.navi.on') || navEl.querySelector('.navi'))?.focus({ preventScroll: true });
 }
 
 menuBtn.addEventListener('click', e => setDrawer(true, e.detail === 0));
@@ -78,15 +81,19 @@ export function showPage(route, entering) {
   const title = TITLES[route.page];
   $('#pageTitle').textContent = title;
   document.title = route.page === 'live' ? 'Muxboard' : `${title} · Muxboard`;
-  for (const a of navEl.querySelectorAll('.navi')) {
+  for (const a of navEl.querySelectorAll('.navi[data-nav]')) {
     const on = a.dataset.nav === route.page;
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+  renderFinder();
   if (route.page === 'settings') openSettingsPage(route.tab, entering);
   else if (route.page === 'accounts' && entering) renderAccountSettings();
   else if (route.page === 'box' && state) renderBoxPage();
+  else if (route.page === 'projects') openProjectsPage();
+  else if (route.page === 'project') openProject(route.key);
+  else if (route.page === 'history') openHistoryPage(entering);
 }
 
 // The nav's counts, from every poll.

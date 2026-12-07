@@ -1,6 +1,6 @@
-// Hash routes: #/live and #/live/<name>, #/accounts, #/box, #/settings and
-// #/settings/<tab>. Any other hash falls back to #/live, and the old form
-// #<name> redirects to #/live/<name>.
+// Hash routes: #/live and #/live/<name>, #/projects, #/p/<key>, #/history,
+// #/accounts, #/box, #/settings and #/settings/<tab>. Any other hash falls
+// back to #/live, and the old form #<name> redirects to #/live/<name>.
 
 import { renderDetail, renderRows } from './live.mjs';
 import { showPage } from './shell.mjs';
@@ -17,9 +17,12 @@ export function parseHash(hash = location.hash) {
   if (!h) return { page: 'live', name: null };
   if (!h.startsWith('/')) return { page: 'live', name: decode(h), legacy: true };
   const [path] = h.split('?');
-  const [, page, arg] = path.split('/');
+  const [, page, arg, ...rest] = path.split('/');
   if (page === 'live') return { page, name: arg ? decode(arg) : null };
-  if (page === 'accounts' || page === 'box') return { page, name: null };
+  if (page === 'accounts' || page === 'box' || page === 'projects' || page === 'history') return { page, name: null };
+  // A project key is a path: encoded it is one segment, typed by hand several.
+  const key = page === 'p' && arg ? decode([arg, ...rest].join('/')) : null;
+  if (key) return { page: 'project', name: null, key };
   if (page === 'settings') return { page, name: null, tab: arg ? decode(arg) : null };
   return { page: 'live', name: null, fallback: true };
 }
@@ -29,6 +32,7 @@ const hashFor = name => name ? `#/live/${encodeURIComponent(name)}` : '#/live';
 function hashOf(route) {
   if (route.page === 'live') return hashFor(route.name);
   if (route.page === 'settings' && route.tab) return `#/settings/${encodeURIComponent(route.tab)}`;
+  if (route.page === 'project') return `#/p/${encodeURIComponent(route.key)}`;
   return `#/${route.page}`;
 }
 
@@ -36,14 +40,16 @@ export function nameFromHash() {
   return parseHash().name;
 }
 
-export let page = null;       // the page shown: 'live', 'accounts', 'box' or 'settings'
+export let page = null;       // the page shown: 'live', 'projects', 'project', 'history', 'accounts', 'box' or 'settings'
 export let selected = null;   // name of the session shown in the detail pane
+export let projectKey = null; // key of the project shown on the project page
 let lastLive = null;          // the session last shown, for the Live link on a desktop
 
 function apply(route) {
   const entering = route.page !== page;
   page = route.page;
   selected = page === 'live' ? route.name : null;
+  projectKey = page === 'project' ? route.key : null;
   if (selected) lastLive = selected;
   appEl.dataset.page = page;
   appEl.dataset.view = selected ? 'detail' : 'list';
