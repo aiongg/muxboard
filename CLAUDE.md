@@ -26,10 +26,23 @@ injection (pane targets use the `=name:` exact-match form; named keys such as
 arrows go through the `KEYS` whitelist in `server.mjs`). Session and Claude
 version detection read `/proc`, which is why this is Linux-only.
 
-The client is a list → detail UI: `#rows` in the list pane, one `#detailBody`
-for the selected session, `data-view` on the shell switching panes on narrow
-screens and a media query showing both on wide ones. Selection lives in the
-URL hash so back/forward and reloads behave.
+The client is native ES modules under `public/js/`, loaded by `index.html` as
+`js/main.mjs`; there is no build step, and every module is listed in `SHELL` in
+`public/sw.js`. `util` (`$`, `esc`, `age`), `api` (`api`, `toast`) and `state`
+(the polled `state`, the offline and password screens, `render()`) are the base.
+`router` owns the hash: `#/live` and `#/live/<name>` are served, any other
+hash falls back to `#/live`, and the old `#<name>` form is rewritten to
+`#/live/<name>`. `live` holds the session list (`#rows`, account groups, drag to
+move), the detail pane (`#detailBody`) and the keypad and action buttons;
+`sheets` the new, send and move sheets; `settings` the settings sheet;
+`accounts` the account badges, accounts tab and login flow; `box`, `restore`
+and `update` their banners. `data-view` on the shell switches panes on narrow
+screens and a media query shows both on wide ones. Selection lives in the URL
+hash so back/forward and reloads behave. A module's mutable `let` is assigned
+only in the module that declares it (`state` in `state`, `selected` in
+`router`, `sendRect` in `live`); others import it as a live binding. Modules
+import each other in cycles, so top-level code must not call imported
+functions or read imported constants, only declare and register handlers.
 
 The peek filter in `server.mjs` (`peek()` / `isChromeFooter()`) strips Claude
 Code's TUI chrome and infers status from rendered text — it is inherently
@@ -148,4 +161,12 @@ history/test_index.py` is the behaviour test.
 ## Testing UI changes
 
 `node scripts/demo.mjs` serves the real UI backed by invented sessions on
-port 8801, so the frontend can be exercised without touching live sessions.
+port 8801 (`DEMO_PORT` changes it), so the frontend can be exercised without
+touching live sessions.
+
+`node scripts/shots.mjs --url <demo url> --name <name>` saves PNGs of a page at
+390×844 and 1440×900 in dark and light (`--size`, `--scheme`, `--out`). `--click
+<selector>` and `--eval <js>` run in order before the capture, to open a sheet
+or a settings tab. It needs no dependency: it drives a headless Chromium over
+the DevTools protocol, found through `CHROME` or the Playwright cache, and
+prints page errors. Compare the same set before and after a UI change.
