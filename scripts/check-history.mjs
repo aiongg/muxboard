@@ -314,8 +314,9 @@ print(json.dumps({"hits": hits, "note": note}))`;
 
   // Usage: sums equal the deduplicated per-call tokens, by day, project, model, account and agent type.
   const us = (await get('/api/usage?days=14')).body;
+  // Every conversation counts toward usage, including those outside the project lists.
   let want14 = 0;
-  for (const w of want.values()) want14 += w.d14;
+  for (const e of Object.values(d.expected)) for (const [t, tok] of e.callsAt) if (localDay(t) >= from) want14 += tok;
   eq([us.from, us.to, us.days.length], [from, today, 14], 'usage range');
   eq(us.totals.tokens, want14, 'usage total equals the transcripts\' deduplicated sum');
   eq(us.days.reduce((n, x) => n + x.tokens, 0), want14, 'usage days add up');
