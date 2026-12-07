@@ -1,6 +1,6 @@
 // Muxboard service worker: offline-first app shell, network-only API.
 // The shell must load with Tailscale off so the app can say "turn on Tailscale".
-const VERSION = 'muxboard-v21';
+const VERSION = 'muxboard-v22';
 const SHELL = [
   '/', '/style.css', '/css/shell.css', '/manifest.webmanifest',
   '/js/accounts.mjs',
