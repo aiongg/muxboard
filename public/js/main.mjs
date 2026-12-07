@@ -13,6 +13,7 @@ import './projects.mjs';
 import './project.mjs';
 import './history.mjs';
 import './today.mjs';
+import './usage.mjs';
 import './search.mjs';
 import './reader.mjs';
 import './box.mjs';

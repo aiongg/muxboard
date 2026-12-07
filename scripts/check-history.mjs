@@ -14,6 +14,8 @@ import { createRoutes } from '../lib/routes.mjs';
 import { ftsSearch } from '../lib/search.mjs';
 import { INDEX_SCRIPT, localDay } from '../lib/history.mjs';
 import { createJournal } from '../lib/journal.mjs';
+import { createPricer } from '../lib/prices.mjs';
+import { createPrState } from '../lib/usage.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
 
 const d = buildDemoHistory();
@@ -272,6 +274,57 @@ print(json.dumps({"hits": hits, "note": note}))`;
   eq((await get('/api/today?day=x')).status, 400, 'a bad day is refused');
   ok((await get('/api/today?day=' + tp.previous)).body.needs.length === 0, 'a past day loads');
   ok((await bare('/api/today')).status === 200, 'today without an index');
+
+  // Usage: sums equal the deduplicated per-call tokens, by day, project, model, account and agent type.
+  const us = (await get('/api/usage?days=14')).body;
+  let want14 = 0;
+  for (const w of want.values()) want14 += w.d14;
+  eq([us.from, us.to, us.days.length], [from, today, 14], 'usage range');
+  eq(us.totals.tokens, want14, 'usage total equals the transcripts\' deduplicated sum');
+  eq(us.days.reduce((n, x) => n + x.tokens, 0), want14, 'usage days add up');
+  eq(us.days.at(-1).day, today, 'usage ends today');
+  for (const k of ['models', 'accounts', 'projects']) eq(us[k].reduce((n, x) => n + x.tokens, 0), want14, `usage by ${k} adds up`);
+  for (const [project, w] of want) {
+    const row = us.projects.find(p => p.key === `~/projects/${project}`);
+    eq(row?.tokens ?? 0, w.d14, `usage of ${project}`);
+  }
+  ok(us.accounts.some(a => a.name === 'a') && us.accounts.some(a => a.name === 'b'), 'usage lists the accounts');
+  ok(us.totals.cost > 0 && us.totals.unpricedTokens === 0, 'demo models are priced');
+  ok(us.totals.cacheHit > 0 && us.totals.cacheHit < 1, 'cache hit rate');
+  ok(us.totals.subagentShare > 0 && us.totals.subagentShare < 1, 'subagent share');
+  eq(us.subagents.byType.reduce((n, x) => n + x.tokens, 0), us.subagents.tokens, 'subagent types add up');
+  eq(us.subagents.byModel.reduce((n, x) => n + x.tokens, 0), us.subagents.tokens, 'subagent models add up');
+  eq(us.costly.length > 0 && us.costly.every(c => c.title && c.project), true, 'costly conversations carry titles');
+  ok(us.costly.every((c, i) => i === 0 || us.costly[i - 1].cost >= c.cost), 'costly sorted by cost');
+  ok(us.longest[0].turns >= us.longest.at(-1).turns, 'longest sorted by turns');
+  ok(us.prices.asOf && /API-equivalent/.test(us.prices.label), 'prices carry their date and label');
+  const acmeUse = (await get(`/api/usage?days=14&project=${enc('~/projects/acme-api')}`)).body;
+  eq(acmeUse.totals.tokens, want.get('acme-api').d14, 'project usage');
+  ok(Array.isArray(acmeUse.prs), 'project usage lists PRs');
+  eq(Object.keys((await get('/api/usage?days=7&by=model')).body).includes('accounts'), false, 'by=model leaves out the others');
+  for (const bad of ['days=0', 'days=999', 'by=week', 'from=x', 'from=2999-01-02&to=2999-01-01', 'project=nowhere']) {
+    eq((await get(`/api/usage?${bad}`)).status, 400, `bad usage query ${bad}`);
+  }
+  eq((await bare('/api/usage')).status, 503, 'usage without an index');
+
+  // Price math: per-million prices for each token kind, longest prefix wins, overrides.
+  const pr = createPricer();
+  const one = { input: 1e6, output: 1e6, cache_read: 1e6, cache_write_5m: 1e6, cache_write_1h: 1e6 };
+  eq(+pr.cost('claude-opus-4-1-20250805', one).toFixed(4), 15 + 75 + 1.5 + 18.75 + 30, 'opus 4.1 price');
+  eq(+pr.cost('claude-sonnet-4-5', one).toFixed(4), 3 + 15 + 0.3 + 3.75 + 6, 'sonnet 4.5 price');
+  eq(+pr.cost('claude-opus-5-5', one).toFixed(4), 4 + 20 + 0.2 + 5 + 8, 'the longer prefix wins');
+  eq(pr.cost('some-other-model', one), null, 'unknown model has no dollars');
+  eq(+pr.cost('claude-haiku-4-5', { input: 500_000 }).toFixed(4), 0.5, 'partial usage');
+  const over = createPricer({ 'claude-haiku-4-5': { input: 2, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, bad: { input: 'x' } });
+  eq([over.cost('claude-haiku-4-5', { input: 1e6 }), over.priceOf('bad')], [2, null], 'config override, bad rows ignored');
+
+  // PR state: nothing known until the lookup finishes, then cached.
+  let runs = 0;
+  const url = 'https://github.com/o/r/pull/5';
+  const prs = createPrState({ run: async () => { runs++; return 'merged'; } });
+  eq(prs.states([url, 'file:///etc/passwd']), { [url]: null, 'file:///etc/passwd': null }, 'pr state unknown at first, bad urls refused');
+  await new Promise(r => setTimeout(r, 10));
+  eq([prs.states([url])[url], runs], ['merged', 1], 'pr state cached');
 
   console.log(`check-history: ${checks} checks passed`);
 } finally {

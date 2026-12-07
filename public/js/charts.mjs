@@ -91,3 +91,28 @@ export function timelineHtml(d) {
       ${legendHtml()}
     </div>`;
 }
+
+// ---- Usage: tokens per day as stacked bars. bars is [{ label, parts: [n, …] }],
+// one number per series, bottom series first; colors come from .us-s0 … .us-s4
+// in css/usage.css. Each bar has a <title> with its label and numbers.
+
+export function stackedBars(bars, names, fmt) {
+  const n = bars.length;
+  if (!n) return '';
+  const BW = 10, GAP = 3, H = 100;
+  const W = n * (BW + GAP) - GAP;
+  const max = Math.max(1, ...bars.map(b => b.parts.reduce((a, v) => a + v, 0)));
+  const rects = bars.map((b, i) => {
+    let y = H;
+    const x = i * (BW + GAP);
+    const segs = b.parts.map((v, s) => {
+      const h = v / max * H;
+      y -= h;
+      return h > 0.15 ? `<rect class="us-s${s}" x="${x}" y="${y.toFixed(2)}" width="${BW}" height="${h.toFixed(2)}"/>` : '';
+    }).join('');
+    const tip = `${b.label}: ${fmt(b.parts.reduce((a, v) => a + v, 0))}` + b.parts.map((v, s) => (v ? ` · ${names[s]} ${fmt(v)}` : '')).join('');
+    return `<g><title>${esc(tip)}</title><rect class="us-hit" x="${x - GAP / 2}" y="0" width="${BW + GAP}" height="${H}"/>${segs}</g>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="us-bars" role="img" aria-label="Tokens per day, ${n} days">
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" class="us-base" vector-effect="non-scaling-stroke"/>${rects}</svg>`;
+}
