@@ -203,6 +203,25 @@ conversation ids must match `CONVERSATION_ID` or `AGENT_ID`, so no request
 parameter becomes a path. `lib/accountmap.mjs` maps `accountUuid` to an account
 name from each known account's `.claude.json` (only `oauthAccount.accountUuid`
 is read; the default account's file is `~/.claude.json`), cached 5 minutes.
+`lib/search.mjs` is the server's search: keyword search runs in Node on the
+FTS5 table, a port of `index.py`'s `fts_query` and `fts_search` that
+`check-history.mjs` compares with `index.py` hit by hit. Bind a chunk id with
+`CAST(? AS INTEGER)` in an FTS5 `rowid =` constraint: `node:sqlite` binds
+JS numbers as REAL, and FTS5 then ignores the constraint. Meaning-based
+ranking comes from `embed.py serve`, one helper process (`uv run`, whose
+child the Python really is) that the server starts on the first `mode=hybrid`
+or `/api/search/similar` request and talks to in JSON lines, one request at a
+time. The helper holds the vector matrix in memory (reloaded when the index
+changes), loads the model on the first search under `query.lock` and keeps the
+lock until it exits, which it does after `MUXBOARD_SEARCH_IDLE` seconds
+(default 600) without a request, when stdin closes (the server died; `uv`
+does not exec, so a parent-pid check alone would watch `uv`) or when its parent
+is gone. It runs `index.py`'s `search()` with an in-process `rank_vec`, so
+filters and ranking are the CLI's. The server answers with keyword hits and a
+`note` when the helper fails, takes over 20 s (a cold start takes about
+13 s), or box memory is short; while a timed-out request is still loading,
+later ones fall back at once. `muxboard search` still runs `embed.py rank`,
+which waits for `query.lock` while a helper holds the model.
 Reader text comes only from index chunks, which `index.py` cleaned and
 redacted; the server never reads a transcript for display.
 `node scripts/check-history.mjs` asserts the API against an index built from

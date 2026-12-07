@@ -26,6 +26,8 @@
     embed.py bench N             embed N indexed chunks without writing; print speed and memory
     embed.py rank                JSON on stdin {query, where, params, k}; prints the k
                                  chunks nearest the query (used by `muxboard search`)
+    embed.py serve               search helper of the Muxboard server: JSON lines on stdin
+                                 and stdout; see cmd_serve
 
 `muxboard history embed|bench` runs this file with `uv run --script`.
 
@@ -43,6 +45,7 @@ import json
 import os
 import resource
 import sys
+import threading
 import time
 
 os.environ.setdefault("RAYON_NUM_THREADS", "6")  # tokenizers
@@ -59,6 +62,8 @@ COMMIT_EVERY = 20         # batches
 PROGRESS_EVERY = 2000     # chunks
 MIN_AVAILABLE_GB = 4.0
 QUERY_PROMPT = "task: search result | query: "
+SERVE_IDLE = 600          # seconds without a request before `serve` exits
+SERVE_LOCK_WAIT = 15      # seconds `serve` waits for query.lock before giving up on a load
 
 
 def log(msg):
@@ -273,6 +278,194 @@ def cmd_rank(_args):
     return 0
 
 
+class Unavailable(Exception):
+    """A request `serve` cannot answer now; the server falls back to keyword search."""
+
+
+class Searcher:
+    """Semantic ranking over one index connection, for `serve`.
+
+    Keeps the vector matrix in memory (reloaded when another connection has
+    committed) and the model once the first query has loaded it. The model is
+    loaded under query.lock and the lock is held until the process exits."""
+
+    def __init__(self, load=None, encode_fn=None):
+        self.db = ti.connect(readonly=True)
+        self.load, self.encode_fn = load or load_model, encode_fn or encode
+        self.model = None
+        self.lock = None
+        self.key = None
+        self.ids = self.mat = None
+
+    def matrix(self):
+        import numpy as np
+        key = self.db.execute("PRAGMA data_version").fetchone()[0]
+        if self.key != key or self.mat is None:
+            rows = self.db.execute(
+                "SELECT c.id, e.vec FROM chunks c JOIN embeddings e ON e.hash = c.hash"
+                " AND e.model = ? AND e.dim = ?", (ti.EMBED_MODEL, ti.EMBED_DIM)).fetchall()
+            self.ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
+            self.mat = np.frombuffer(b"".join(r[1] for r in rows), dtype=np.float32).reshape(len(rows), ti.EMBED_DIM)
+            self.key = key
+        if not len(self.ids):
+            raise Unavailable("no embeddings yet")
+        return self.ids, self.mat
+
+    def allowed(self, where, params):
+        """Row mask of the matrix for the search filters."""
+        import numpy as np
+        ids, _ = self.matrix()
+        if not where:
+            return np.ones(len(ids), dtype=bool)
+        ok = np.fromiter((r[0] for r in self.db.execute(
+            "SELECT c.id FROM chunks c JOIN files f ON f.id = c.file_id WHERE 1" + where, params)), dtype=np.int64)
+        return np.isin(ids, ok)
+
+    def query_vector(self, query):
+        if self.model is None:
+            avail = mem_available_gb()
+            if avail < MIN_AVAILABLE_GB:
+                raise Unavailable(f"MemAvailable {avail:.1f} GB is under {MIN_AVAILABLE_GB:.0f} GB")
+            lock = open(os.path.join(ti.DATA_DIR, "query.lock"), "w")
+            deadline = time.time() + SERVE_LOCK_WAIT
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.time() > deadline:
+                        lock.close()
+                        raise Unavailable("another search holds the model lock")
+                    time.sleep(0.2)
+            self.lock = lock
+            self.model = self.load()
+        return self.encode_fn(self.model, [QUERY_PROMPT + query], batch=1)[0]
+
+    def top(self, sims, mask, k):
+        import numpy as np
+        sims = np.where(mask, sims, -2.0)
+        k = min(k, int(mask.sum()))
+        if k <= 0:
+            return []
+        part = np.argpartition(-sims, k - 1)[:k]
+        part = part[np.argsort(-sims[part])]
+        return [(int(self.ids[i]), float(sims[i])) for i in part]
+
+    def rank_vec(self, query, where, params, k):
+        _, mat = self.matrix()
+        mask = self.allowed(where, params)
+        return self.top(mat @ self.query_vector(query), mask, k)
+
+    def search(self, req):
+        if not ti.has_embeddings(self.db):
+            raise Unavailable("no embeddings yet")
+        mode = req.get("mode", "hybrid")
+        hits, note = ti.search(
+            self.db, req["query"], req.get("project"), req.get("since"), req.get("until"),
+            bool(req.get("main_only")), int(req.get("limit", 10)), int(req.get("per_session", 3)),
+            mode=mode, rank_vec=self.rank_vec, cwds=req.get("cwds"))
+        return {"mode": mode, "note": note, "hits": hits}
+
+    def similar(self, req):
+        """Chunks nearest a stored chunk vector, best chunk of each other conversation. No model."""
+        import numpy as np
+        ids, mat = self.matrix()
+        row, seq = ti.resolve_ref(self.db, req["ref"])
+        if seq is None:
+            raise Unavailable("ref needs a chunk number")
+        c = self.db.execute("SELECT id FROM chunks WHERE file_id = ? AND seq = ?", (row["id"], seq)).fetchone()
+        at = np.flatnonzero(ids == c[0]) if c else []
+        if not len(at):
+            raise Unavailable("that chunk has no vector yet")
+        where, params = ti.filter_sql(req.get("project"), main_only=bool(req.get("main_only")), cwds=req.get("cwds"))
+        mask = self.allowed(where, params)
+        own = [r[0] for r in self.db.execute(
+            "SELECT c.id FROM chunks c JOIN files f ON f.id = c.file_id WHERE f.session_id = ?", (row["session_id"],))]
+        mask &= ~np.isin(ids, own)
+        ranked = self.top(mat @ mat[at[0]], mask, ti.CANDIDATES)
+        return {"hits": ti.ranked_hits(self.db, "", ranked, int(req.get("limit", 10)), 1)}
+
+
+def cmd_serve(_args, searcher=None, idle=None, stdin=None, stdout=None):
+    """Search helper for the Muxboard server. One JSON request per line on stdin,
+    one JSON reply per line on stdout, in order:
+
+      {"id", "op": "search", "query", "mode": "hybrid"|"vec", "project", "since", "until",
+       "main_only", "limit", "per_session", "cwds"}   ->  {"id", "mode", "note", "hits"}
+      {"id", "op": "similar", "ref": "SESSION|AGENT:SEQ", "limit", ...}  ->  {"id", "hits"}
+      {"id", "op": "ping"}                                                ->  {"id", "pid", "loaded"}
+
+    A failed request gets {"id", "error"} and the server falls back to keyword
+    search. The model loads on the first search, holding query.lock until the
+    process exits. The helper exits after MUXBOARD_SEARCH_IDLE seconds (default
+    600) without a request, when stdin closes, or when its parent process is gone:
+    Muxboard's service uses KillMode=process, so a restart can leave it behind."""
+    if stdout is None:
+        stdout = os.fdopen(os.dup(1), "w", buffering=1)
+        os.dup2(2, 1)  # stray prints from libraries must not corrupt the reply stream
+    stdin = stdin or sys.stdin
+    idle = idle if idle is not None else float(os.environ.get("MUXBOARD_SEARCH_IDLE") or SERVE_IDLE)
+    parent = os.getppid()
+    try:
+        import ctypes
+        ctypes.CDLL(None).prctl(1, 15)  # PR_SET_PDEATHSIG, SIGTERM
+    except Exception:
+        pass
+    if os.getppid() != parent:
+        return 0
+    searcher = searcher or Searcher()
+    state = {"last": time.time(), "busy": False}
+    requests = []
+    wake = threading.Condition()
+
+    def read():
+        for line in stdin:
+            with wake:
+                requests.append(line)
+                wake.notify()
+        os._exit(0)  # the server closed the pipe or died
+
+    def watch():
+        while True:
+            time.sleep(1)
+            if os.getppid() != parent:
+                os._exit(0)
+            if not state["busy"] and time.time() - state["last"] > idle:
+                os._exit(0)
+
+    threading.Thread(target=read, daemon=True).start()
+    threading.Thread(target=watch, daemon=True).start()
+    while True:
+        with wake:
+            while not requests:
+                wake.wait()
+            line = requests.pop(0)
+        state["busy"] = True
+        rid = None
+        try:
+            req = json.loads(line)
+            rid = req.get("id")
+            op = req.get("op")
+            if op == "search":
+                reply = searcher.search(req)
+            elif op == "similar":
+                reply = searcher.similar(req)
+            elif op == "ping":
+                reply = {"pid": os.getpid(), "loaded": searcher.model is not None}
+            else:
+                raise Unavailable(f"unknown op {op!r}")
+            reply["id"] = rid
+        except Unavailable as e:
+            reply = {"id": rid, "error": str(e)}
+        except SystemExit as e:  # index.py exits on a bad query or ref
+            reply = {"id": rid, "error": str(e.code)}
+        except Exception as e:
+            reply = {"id": rid, "error": f"{type(e).__name__}: {e}"}
+        print(json.dumps(reply, ensure_ascii=False), file=stdout, flush=True)
+        state["last"] = time.time()
+        state["busy"] = False
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="muxboard history", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -281,8 +474,9 @@ def main(argv):
     b = sub.add_parser("bench", help="embed N random indexed chunks without writing")
     b.add_argument("n", type=int)
     sub.add_parser("rank", help="nearest chunks to a query (JSON in, JSON out)")
+    sub.add_parser("serve", help="search helper of the Muxboard server (JSON lines on stdin and stdout)")
     args = ap.parse_args(argv)
-    return {"embed": cmd_embed, "bench": cmd_bench, "rank": cmd_rank}[args.cmd](args)
+    return {"embed": cmd_embed, "bench": cmd_bench, "rank": cmd_rank, "serve": cmd_serve}[args.cmd](args)
 
 
 if __name__ == "__main__":

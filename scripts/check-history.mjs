@@ -8,9 +8,10 @@
 
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRoutes } from '../lib/routes.mjs';
+import { ftsSearch } from '../lib/search.mjs';
 import { INDEX_SCRIPT, localDay } from '../lib/history.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
 
@@ -21,6 +22,7 @@ const ctx = {
   historyDir: d.historyDir,
   historyEnv: d.historyEnv,
   historyUpdate: false,
+  searchHelper: false,
   loadConfig: async () => ({ roots: ['~/projects'] }),
   listSessions: async () => ({
     sessions: Object.entries(LIVE).map(([name, dir], i) => ({ name, cwd: join(d.home, 'projects', dir), createdAt: Date.now() - i * 60_000 })),
@@ -168,11 +170,59 @@ try {
   eq((await get('/api/conversations?before=yesterday')).status, 400, 'bad cursor');
   eq(await get('/api/state'), null, 'other routes fall through');
 
-  // FTS over the demo index answers through index.py; phase 7's Node search
-  // is checked against these hits.
-  const r = spawnSync('python3', [INDEX_SCRIPT, 'search', '--mode', 'fts', '--json', 'trailing commas'], { env: d.historyEnv, encoding: 'utf8' });
-  eq(r.status, 0, `index.py search: ${r.stderr}`);
-  ok(JSON.parse(r.stdout).hits.some(h => h.session_id === sid('toy-compiler/0')), 'fts finds the conversation');
+  // Keyword search: lib/search.mjs returns the hits index.py's fts search does.
+  const py = `import json, sys; sys.path.insert(0, sys.argv[1]); import index as ti
+a = json.loads(sys.argv[2]); db = ti.connect(readonly=True)
+hits, note = ti.search(db, a["q"], since=a.get("since"), until=a.get("until"), main_only=a.get("mainOnly", False),
+                       limit=a.get("limit", 10), cwds=a.get("cwds"))
+print(json.dumps({"hits": hits, "note": note}))`;
+  const pyFts = args => {
+    const r = spawnSync('python3', ['-c', py, dirname(INDEX_SCRIPT), JSON.stringify(args)], { env: d.historyEnv, encoding: 'utf8' });
+    return r.status === 0 ? JSON.parse(r.stdout) : null;
+  };
+  const sqlite = await import('node:sqlite');
+  const sdb = new sqlite.DatabaseSync(join(d.historyDir, 'index.db'), { readOnly: true });
+  const cwdsAcme = [...new Set(sdb.prepare("SELECT cwd FROM files WHERE cwd LIKE '%/acme-api%'").all().map(r => r.cwd))];
+  const day = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
+  const queries = [
+    { q: 'trailing commas' }, { q: 'rate limiting' }, { q: 'postgres pool tuning' }, { q: 'parser zebra' },
+    { q: '"trailing commas"' }, { q: 'parser NOT commas' }, { q: 'pars*' }, { q: 'e.g. "quoted' },
+    { q: 'docs', mainOnly: true }, { q: 'the', limit: 5 }, { q: 'staging', since: day }, { q: 'staging', until: day },
+    { q: 'test', cwds: cwdsAcme }, { q: 'test', cwds: [] }, { q: '!!!' }, { q: 'ünïcode café' },
+  ];
+  let withHits = 0;
+  for (const args of queries) {
+    const want = pyFts(args);
+    let got;
+    try { got = ftsSearch(sdb, args.q, args); } catch (e) { got = { error: e.status }; }
+    if (!want) { eq(got.error, 400, `bad query ${args.q} is a 400`); continue; }
+    eq(got.hits.map(h => [h.ref, h.ts, h.snippet]), want.hits.map(h => [h.ref, h.ts, h.snippet]), `fts parity ${JSON.stringify(args)}`);
+    ok(got.hits.every((h, i) => Math.abs(h.score - want.hits[i].score) < 0.002), `fts scores ${args.q}`);
+    eq(got.note, want.note, `fts note ${args.q}`);
+    if (got.hits.length) withHits++;
+  }
+  ok(withHits >= 8, 'the parity queries find hits');
+  ok(ftsSearch(sdb, 'parser zebra').note, 'any-term fallback leaves a note');
+  sdb.close();
+
+  // Search routes: grouped by conversation, three hits at most each.
+  const found = (await get('/api/search?q=trailing+commas')).body;
+  eq([found.mode, found.note], ['fts', null], 'fts search mode');
+  ok(found.conversations.some(c => c.id === sid('toy-compiler/0') && c.project.key === '~/projects/toy-compiler'), 'search finds the conversation with its project');
+  ok(found.conversations.every(c => c.hits.length <= 3 && c.title && c.hits.every(h => h.snippet && Number.isInteger(h.seq))), 'grouped hits');
+  eq(new Set(found.conversations.map(c => c.id)).size, found.conversations.length, 'one group per conversation');
+  const scoped = (await get(`/api/search?q=trailing+commas&project=${enc('~/projects/acme-api')}`)).body;
+  eq(scoped.conversations.length, 0, 'project scope leaves out other projects');
+  const hy = (await get('/api/search?q=trailing+commas&mode=hybrid')).body;
+  eq([hy.mode, hy.conversations.length > 0], ['fts', true], 'hybrid without embeddings falls back to fts');
+  ok(/no embeddings/.test(hy.note), 'fallback says why');
+  eq((await get('/api/search')).status, 400, 'q required');
+  eq((await get('/api/search?q=x&mode=vec')).status, 400, 'bad mode');
+  eq((await get('/api/search?q=x&since=yesterday')).status, 400, 'bad date');
+  eq((await get('/api/search?q=x&project=nowhere')).status, 400, 'bad project key');
+  eq((await get('/api/search?q=%22unterminated')).status, 400, 'bad FTS syntax is a 400');
+  eq((await get(`/api/search/similar?ref=${sid('toy-compiler/0')}:0`)).status, 503, 'similar needs embeddings');
+  eq((await get('/api/search/similar?ref=zzz')).status, 400, 'bad ref');
 
   // Without an index: projects still list, conversations say why.
   const bare = caller({ ...ctx, historyDir: join(d.root, 'none') });
