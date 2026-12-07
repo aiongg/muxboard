@@ -1,0 +1,19 @@
+# Hourly: index new transcript lines. Holds update.lock, so a run that finds
+# the last one still going exits at once.
+# ExecStart assumes muxboard is linked at ~/.local/bin/muxboard; change it to
+# the output of `command -v muxboard`, and add node's (and, for embed, uv's)
+# directory to PATH if they live elsewhere.
+[Unit]
+Description=Update the Muxboard session history index
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/muxboard history update
+TimeoutStartSec=infinity
+MemoryMax=4G
+MemorySwapMax=1G
+CPUWeight=20
+Nice=19
+IOSchedulingClass=idle
+OOMScoreAdjust=500

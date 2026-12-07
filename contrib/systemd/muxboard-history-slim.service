@@ -1,0 +1,19 @@
+# Weekly: shrink transcripts untouched for 30 days. Originals go to
+# ~/.local/share/muxboard/slim-backup as .zst, which nothing prunes.
+# ExecStart assumes muxboard is linked at ~/.local/bin/muxboard; change it to
+# the output of `command -v muxboard`, and add node's (and, for embed, uv's)
+# directory to PATH if they live elsewhere.
+[Unit]
+Description=Slim old Claude Code transcripts
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/muxboard history slim --days 30
+TimeoutStartSec=infinity
+MemoryMax=4G
+MemorySwapMax=1G
+CPUWeight=20
+Nice=19
+IOSchedulingClass=idle
+OOMScoreAdjust=500

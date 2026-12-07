@@ -1,3 +1,4 @@
 node_modules/
 .thoughts/
 CLAUDE.local.md
+__pycache__/

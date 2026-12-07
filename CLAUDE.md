@@ -114,6 +114,37 @@ sheet for editing them. That file is sent to the client on every poll, so
 nothing secret may go in it: the optional password hash and session secret live
 in `auth.json` beside it, mode 0600, and are never serialised into a response.
 
+## History
+
+Session history and search live in `history/`, Python with no tie to the
+server: `bin/muxboard.mjs` runs `index.py` (`search`, `history update|stats`)
+and `slim.py` with `python3`, and `embed.py` (`history embed|bench`) with
+`uv run --script`; its PEP 723 header pins CPU-only torch and
+sentence-transformers. `embed.py` and `slim.py` import `index.py` from their own
+real directory, and `index.py` runs `embed.py rank` in a subprocess for hybrid
+and vec queries, falling back to fts when that fails.
+
+`index.py` owns the SQLite schema (`files`, `chunks`, `chunks_fts`,
+`embeddings`). Existing indexes hold many CPU hours of embeddings, so keep the
+schema compatible: `SCHEMA_VERSION` changes only with a migration, and
+`PARSER_VERSION` is bumped only when parsing, cleaning, redaction or chunking
+change, since the next update then re-reads every transcript. Vectors key on
+`sha256(chunk text)`, so re-chunking that yields the same text keeps them; any
+change to rendered chunk text (the `Owner:`/`Claude:` labels included)
+invalidates them, and existing vectors keep the titles `embed_title()` gave
+them when they were computed.
+
+Locks in the data folder, all `flock`: `update.lock` (one update at a time; a
+second exits at once; `embed` skips orphan deletion while it is held, because a
+full update empties `chunks` before refilling it), `embed.lock` (one embed run),
+and `query.lock` (one model load per query at a time). `embed` buffers vectors
+and writes them in one short transaction every `COMMIT_EVERY` batches, never
+holding a write transaction across model calls, so `update` is never locked
+out. Excludes live in `~/.config/muxboard/history-exclude`, never in
+config.json, which goes to the browser on every poll. `index.py` reads only
+`roots` from config.json, to shorten project names. `python3
+history/test_index.py` is the behaviour test.
+
 ## Testing UI changes
 
 `node scripts/demo.mjs` serves the real UI backed by invented sessions on

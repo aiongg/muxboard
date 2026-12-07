@@ -1,0 +1,10 @@
+[Unit]
+Description=Embed new Muxboard session history chunks hourly
+
+[Timer]
+OnCalendar=*:15
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -4,12 +4,16 @@
 //   muxboard new [--account NAME] [--name NAME] [--effort LEVEL] [--trust] DIR
 //   muxboard restart [--account NAME] [--effort LEVEL] [--kill-jobs] [--trust] SESSION...
 //   muxboard watch [--once] [--json] [--interval SECONDS] [SESSION...]
+//   muxboard search ... | muxboard history ...
 // new and restart work only from a session whose "may manage sessions" switch
-// is on.
+// is on. search and history run the Python in history/ directly and work
+// without the server.
 
 import { request } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const SOCKET = join(process.env.XDG_RUNTIME_DIR ||
   join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'muxboard'), 'muxboard.sock');
@@ -19,6 +23,14 @@ const USAGE = `usage:
   muxboard new [--account NAME] [--name NAME] [--effort LEVEL] [--trust] DIR
   muxboard restart [--account NAME] [--effort LEVEL] [--kill-jobs] [--trust] SESSION...
   muxboard watch [--once] [--json] [--interval SECONDS] [SESSION...]
+  muxboard search QUERY [--project S] [--since D] [--until D] [--main-only]
+                  [--limit N] [--mode hybrid|fts|vec] [--json]
+  muxboard search --show REF [--context N]
+  muxboard history update [--reindex] [-v]
+  muxboard history stats
+  muxboard history embed [--limit N]
+  muxboard history bench N
+  muxboard history slim [--days N] [--dry-run] [--verbose] [--limit N] [FILE...]
 
 new starts a Claude Code session in DIR (under ~), named after the folder
 unless --name is given, in the active account unless --account is given.
@@ -38,7 +50,19 @@ start waiting for input: a permission prompt, a question, a plan approval or
 the folder trust dialog. It prints the waiting question, then a line when the
 session moves on. Sessions already waiting are reported at the start. It runs
 until stopped; --once exits after the first report. --json prints one JSON
-object per event. --interval sets the polling period (default 3 seconds).`;
+object per event. --interval sets the polling period (default 3 seconds).
+
+search finds earlier Claude Code conversations in the local history index:
+what you typed and what Claude wrote back, in every project. hybrid (the
+default once embeddings exist) ranks by keywords and meaning; fts is keyword
+only and instant; vec is meaning only. --since takes YYYY-MM-DD or 30d, 2w, 3m.
+--show prints the conversation around a hit's ref.
+
+history update indexes new transcript lines, stats shows what the index holds,
+embed computes the vectors hybrid search needs (slow), bench times embedding
+N chunks, and slim shrinks transcripts untouched for --days days (default 30),
+keeping a zstd copy of each original. They run without the server. search,
+update, stats and slim need python3; embed, bench and hybrid search need uv.`;
 
 function call(method, path, body) {
   return new Promise((resolve, reject) => {
@@ -186,12 +210,40 @@ async function watch(args) {
   }
 }
 
+const HISTORY = fileURLToPath(new URL('../history/', import.meta.url));
+
+// Runs one of the history scripts in the foreground and exits with its status.
+function runHistory(script, args) {
+  const embed = script === 'embed.py';
+  const [bin, argv] = embed
+    ? ['uv', ['run', '--quiet', '--script', join(HISTORY, script), ...args]]
+    : ['python3', [join(HISTORY, script), ...args]];
+  const r = spawnSync(bin, argv, { stdio: 'inherit' });
+  if (r.error?.code === 'ENOENT') {
+    throw new Error(`${bin} not found on PATH; ${embed
+      ? 'embedding needs uv (https://docs.astral.sh/uv/)'
+      : 'search and history need Python 3'}`);
+  }
+  if (r.error) throw r.error;
+  if (r.signal) process.kill(process.pid, r.signal);
+  process.exitCode = r.status ?? 1;
+}
+
+function history([sub, ...args]) {
+  if (sub === 'update' || sub === 'stats') runHistory('index.py', [sub, ...args]);
+  else if (sub === 'embed' || sub === 'bench') runHistory('embed.py', [sub, ...args]);
+  else if (sub === 'slim') runHistory('slim.py', args);
+  else throw new Error(USAGE);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 try {
   if (cmd === 'ls') await ls(rest);
   else if (cmd === 'new') await create(rest);
   else if (cmd === 'restart') await restart(rest);
   else if (cmd === 'watch') await watch(rest);
+  else if (cmd === 'search') runHistory('index.py', ['search', ...rest]);
+  else if (cmd === 'history') history(rest);
   else { console.log(USAGE); process.exitCode = cmd && cmd !== 'help' && cmd !== '--help' ? 2 : 0; }
 } catch (err) {
   console.error(err.message);

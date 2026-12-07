@@ -116,6 +116,9 @@ muxboard new --effort high ~/code/craft-z
 muxboard watch                   # report sessions that wait for input
 ```
 
+`muxboard search` and `muxboard history` search and maintain the index of past
+conversations without the server; see *Session history and search* below.
+
 `new` starts a session in a folder under `~`, named after the folder unless
 `--name` is given, in the active account unless `--account` is given.
 
@@ -177,6 +180,107 @@ decides where it is clear (a numbered choice dialog, the trust dialog, "esc to
 interrupt"); hooks decide otherwise. "Working" from a hook lapses after two
 minutes without an event, because an interrupted turn sends no `Stop`.
 
+## Session history and search
+
+`muxboard search` finds earlier Claude Code conversations in every project,
+from a local SQLite index of the transcripts in `~/.claude/projects`. It runs
+without the server.
+
+```sh
+muxboard history update                  # index new transcript lines
+muxboard search how we rotate the staging keys
+muxboard search --project acme-api --since 30d --mode fts ERR_TLS_CERT
+muxboard search --show 3f2c9a1e:12       # the conversation around a hit
+muxboard history stats
+```
+
+**What is indexed.** What you typed and the text Claude wrote back in main
+sessions, plus each subagent's brief and its text replies, in pieces of about
+300–400 tokens. Thinking, tool calls, tool output, injected reminders, hook
+output and compaction summaries are left out, so search for words someone said
+in the conversation, not for file contents or command output.
+
+**Search modes.** `--mode fts` is keyword search (SQLite FTS5 with stemming):
+instant, and right for identifiers, file names and error messages. All words
+must appear; with no such piece it falls back to any of them and says so.
+FTS5 syntax (`"exact phrase"`, `prefix*`, `a OR b`) works too. `--mode vec`
+ranks by meaning, and `--mode hybrid` merges both rankings; hybrid is the
+default once embeddings exist and takes a few seconds per query, because it
+loads the embedding model. `--project` matches the project folder, `--since`
+and `--until` take `YYYY-MM-DD` (`--since` also `30d`, `2w`, `3m`), and
+`--main-only` leaves out subagents. At most three hits come from one session.
+Each hit has a ref (`SESSION:CHUNK`, or `AGENT_ID:CHUNK` for a subagent);
+`--show REF` prints the chunks around it and the `claude --resume` command for
+that session; six characters of the id are enough. `--json` prints hits as
+JSON.
+
+**Embeddings.** `muxboard history embed` computes a vector for each piece with
+[EmbeddingGemma](https://huggingface.co/google/embeddinggemma-2) on the CPU.
+The first pass is slow: about a CPU-day for 70,000 pieces. Later runs embed
+only new pieces and take minutes. A session's last piece waits until the
+session has been idle for an hour. `muxboard history bench 200` times 200
+pieces and projects the full pass.
+
+**Slimming.** Claude Code transcripts keep copies of tool output, images and
+API request records that the conversation doesn't need. `muxboard history slim`
+rewrites transcripts untouched for 30 days (`--days N`) without them, keeping
+the conversation text, so the index keeps its pieces and vectors. Each original is
+first compressed to `~/.local/share/muxboard/slim-backup/` with zstd; nothing
+prunes those backups. A file that grows while it is processed is skipped.
+`--dry-run` reports the savings without writing.
+
+### It stays on your machine
+
+- Secrets of common shapes (API keys, access tokens, private keys, and
+  random-looking values assigned to names like `token` or `password`) are
+  replaced with `[REDACTED]` before anything is stored.
+- The index lives in `~/.local/share/muxboard/history/` (folder mode 0700,
+  `index.db` mode 0600). The model runs locally, queries never leave the
+  machine, and only `embed` downloads the model.
+- To keep projects out, list globs over their folder names in
+  `~/.config/muxboard/history-exclude`, one per line (`#` starts a comment),
+  for example `*-acme-payroll*`. The next update removes them from the index,
+  and slim skips them.
+- Excerpts can still hold personal or business details that redaction misses.
+  Treat search output like the transcripts themselves.
+
+With `CLAUDE_CONFIG_DIR` set, transcripts are read from
+`$CLAUDE_CONFIG_DIR/projects`; symlinks are resolved, so accounts that link one
+projects folder share one index. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` move the
+data and the exclude file, and `MUXBOARD_HISTORY_DIR` points at another index
+folder.
+
+### Requirements
+
+- **python3** (standard library only; its SQLite must include FTS5, as
+  standard builds do) for update, keyword search, `--show`, stats and slim;
+  **zstd** for slim.
+- **[uv](https://docs.astral.sh/uv/)** for embeddings and hybrid or vec
+  search. The first `embed` run installs CPU-only PyTorch and
+  sentence-transformers into uv's cache and downloads the model (about
+  1.5 GB). Without uv, or without embeddings, search uses keywords and says so.
+- Memory: embedding and each hybrid query load the model (about 2 GB).
+  `embed` waits while less than 4 GB is available.
+
+### Keep it current with systemd timers
+
+`contrib/systemd/` has user units that update the index hourly, embed new
+pieces at a quarter past each hour, and slim weekly (Sunday 04:00), each at
+low CPU and IO priority under a memory cap. They call
+`~/.local/bin/muxboard`; if `command -v muxboard` says otherwise, edit
+`ExecStart` (and add node's and uv's folders to `PATH` if they are not in it).
+
+```sh
+cp contrib/systemd/muxboard-history-* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now muxboard-history-update.timer \
+  muxboard-history-embed.timer muxboard-history-slim.timer
+```
+
+A run that finds the previous one still going exits at once. To run one
+outside the timers under the same cap: `systemd-run --user --scope -p
+MemoryMax=6G muxboard history embed`.
+
 ## Requirements
 
 - **Linux.** Session and version detection read `/proc`, so macOS is not
@@ -185,6 +289,8 @@ minutes without an event, because an interrupted turn sends no `Stop`.
 - **tmux 3.x** — pane targets use the `=name:` exact-match form.
 - **Claude Code** installed for the same user, with a Claude account that can
   use Remote Control.
+- Optional, for session history and search: **python3**, plus **uv** for
+  semantic search (see that section).
 
 ## Install
 
