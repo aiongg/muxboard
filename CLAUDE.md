@@ -145,11 +145,13 @@ schema: parse every field as optional, and never let one fail a file.
 
 Locks in the data folder, all `flock`: `update.lock` (one update at a time; a
 second exits at once; `embed` skips orphan deletion while it is held, because a
-full update empties `chunks` before refilling it), `embed.lock` (one embed run),
+full update empties the chunks of files on disk before refilling them), `embed.lock` (one embed run),
 and `query.lock` (one model load per query at a time). A full update also sets
 `meta.reindex_in_progress` in the transaction that empties the tables and
 clears it only after a complete pass, so an interrupted re-read keeps `embed`
-from deleting the vectors of chunks not yet read back. `embed` buffers vectors
+from deleting the vectors of chunks not yet read back. Rows of transcripts gone
+from disk (`missing=1`) survive a full update with their chunks, calls and
+vectors, because they cannot be read again. `embed` buffers vectors
 and writes them in one short transaction every `COMMIT_EVERY` batches, never
 holding a write transaction across model calls, so `update` is never locked
 out. Excludes live in `~/.config/muxboard/history-exclude`, never in

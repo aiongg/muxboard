@@ -753,8 +753,12 @@ def cmd_update(args):
     rereading = full or meta_get(db, "reindex_in_progress") is not None
     if full:
         meta_set(db, "reindex_in_progress", dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"))
-        for table in ("usage_daily", "calls", "chunks", "files"):
-            db.execute(f"DELETE FROM {table}")
+        # Rows of transcripts already gone from disk stay: they cannot be read
+        # again, and search keeps covering them.
+        on_disk = "SELECT id FROM files WHERE missing=0"
+        for table in ("usage_daily", "calls", "chunks"):
+            db.execute(f"DELETE FROM {table} WHERE file_id IN ({on_disk})")
+        db.execute("DELETE FROM files WHERE missing=0")
         meta_set(db, "parser_version", PARSER_VERSION)
     meta_set(db, "schema_version", SCHEMA_VERSION)
     db.commit()

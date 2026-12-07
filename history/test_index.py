@@ -296,6 +296,27 @@ try:
     embed.delete_orphans(edb)
     assert "orphan" not in [r[0] for r in edb.execute("SELECT hash FROM embeddings")]
     assert edb.execute("SELECT count(*) FROM embeddings WHERE hash=?", (vec_hash,)).fetchone()[0] == 1
+
+    # A transcript gone from disk keeps its chunks, calls and vector through a parser bump.
+    gone = os.path.join(projects, "-work-usage", "77777777-0000-0000-0000-000000000000.jsonl")
+    write(gone, [rec("user", "Ibis archive question", cwd="/work/usage"),
+                 call("g1", "model-one", 3, [{"type": "text", "text": "Ibis archive answer."}],
+                      "2026-11-04T08:00:00Z")])
+    ti.cmd_update(Args())
+    os.remove(gone)
+    ti.cmd_update(Args())
+    gid, ghash = db.execute("SELECT f.id, c.hash FROM files f JOIN chunks c ON c.file_id=f.id"
+                            " WHERE f.path=? AND f.missing=1", (gone,)).fetchone()
+    edb.execute("INSERT INTO embeddings VALUES (?,?,?,?)", (ghash, ti.EMBED_MODEL, ti.EMBED_DIM, b"\2" * 4))
+    edb.commit()
+    db.execute("UPDATE meta SET value='2' WHERE key='parser_version'")
+    db.commit()
+    ti.cmd_update(Args())
+    embed.delete_orphans(edb)
+    assert db.execute("SELECT count(*) FROM chunks WHERE file_id=? AND hash=?", (gid, ghash)).fetchone()[0] == 1
+    assert [r[0] for r in db.execute("SELECT request_id FROM calls WHERE file_id=?", (gid,))] == ["g1"]
+    assert db.execute("SELECT count(*) FROM usage_daily WHERE file_id=?", (gid,)).fetchone()[0] == 1
+    assert edb.execute("SELECT count(*) FROM embeddings WHERE hash=?", (ghash,)).fetchone()[0] == 1
     print("ok")
 finally:
     shutil.rmtree(tmp)

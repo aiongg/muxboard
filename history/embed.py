@@ -135,8 +135,8 @@ def open_db():
 
 
 def delete_orphans(db):
-    # A full `index.py update` (--reindex or a new PARSER_VERSION) empties
-    # chunks and refills them file by file; deleting orphans meanwhile, or
+    # A full `index.py update` (--reindex or a new PARSER_VERSION) empties the
+    # chunks of files on disk and refills them file by file; deleting orphans meanwhile, or
     # after such a run was interrupted, would drop vectors it is about to reuse.
     lock = open(os.path.join(ti.DATA_DIR, "update.lock"), "w")
     try:
