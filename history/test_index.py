@@ -245,6 +245,27 @@ try:
     ti.cmd_update(type("A", (), {"reindex": True, "verbose": False}))
     assert usage() == before, "incremental and full reads give different calls"
 
+    # Haiku 5.5 is priced by prompt size: calls over 100,000 tokens sum under their own model id,
+    # for new reads and, once, for rows indexed before the split.
+    fid = fm["id"]
+    for rid, inp, cr in (("h1", 60000, 30000), ("h2", 70000, 40000), ("h3", 10, 5)):
+        db.execute("INSERT INTO calls(file_id, request_id, ts, model, input, cache_read) VALUES (?,?,?,?,?,?)",
+                   (fid, rid, "2026-11-04T09:00:00Z", "claude-haiku-5-5", inp, cr))
+    def tiers():
+        return [tuple(r) for r in db.execute("SELECT model, calls, input FROM usage_daily WHERE file_id=? AND day='2026-11-04'"
+                                             " ORDER BY model", (fid,))]
+    ti.rebuild_usage_daily(db, fid)
+    want = [("claude-haiku-5-5", 2, 60010), ("claude-haiku-5-5 (>100k)", 1, 70000)]
+    assert tiers() == want, tiers()
+    db.execute("DELETE FROM usage_daily WHERE file_id=? AND day='2026-11-04'", (fid,))
+    db.execute("INSERT INTO usage_daily VALUES ('2026-11-04', ?, 'claude-haiku-5-5', '', 3, 130010, 0, 75005, 0, 0, '', '')", (fid,))
+    db.execute("DELETE FROM meta WHERE key='usage_tiers'")
+    ti.split_usage_tiers(db)
+    assert tiers() == want, tiers()
+    db.execute("DELETE FROM calls WHERE request_id IN ('h1','h2','h3')")
+    db.execute("DELETE FROM usage_daily WHERE file_id=? AND day='2026-11-04'", (fid,))
+    db.commit()
+
     # Exact cwd filter for search.
     rdb = ti.connect(readonly=True)
     assert ti.search(rdb, "heron", cwds=["/work/usage"])[0]

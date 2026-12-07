@@ -196,7 +196,11 @@ Usage comes from assistant records: one API request is written as several
 records (one per content block) repeating its `requestId` and `usage`, so
 `calls` upserts on `(file_id, request_id)`, keeps the last record's values and
 adds up tool counts, also when a request straddles two incremental reads.
-`usage_daily` is rebuilt per file from its `calls`. The `session-owner`,
+`usage_daily` is rebuilt per file from its `calls`; calls of a model priced by
+prompt size (`TIERS`: Haiku 5.5 over 100,000 tokens) sum under the model id plus
+a suffix that `lib/prices.mjs` has its own row for, and `split_usage_tiers()`
+rewrites older rows once from `calls`. A model with no price row shows tokens
+only. The `session-owner`,
 `pr-link`, `derived-from` and `system`/`compact_boundary` records that fill
 the `files` columns are internal Claude Code formats with no documented
 schema: parse every field as optional, and never let one fail a file.

@@ -17,7 +17,7 @@ import { createJournal } from '../lib/journal.mjs';
 import { describePrompt, parseOptions, promptHash } from '../lib/answer.mjs';
 import { quotaByAccount } from '../lib/quota.mjs';
 import { createPricer } from '../lib/prices.mjs';
-import { createPrState } from '../lib/usage.mjs';
+import { createPrState, usageReport } from '../lib/usage.mjs';
 import { buildDemoHistory } from './demo-history.mjs';
 
 const d = buildDemoHistory();
@@ -357,6 +357,26 @@ print(json.dumps({"hits": hits, "note": note}))`;
   eq(+pr.cost('claude-haiku-4-5', { input: 500_000 }).toFixed(4), 0.5, 'partial usage');
   const over = createPricer({ 'claude-haiku-4-5': { input: 2, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, bad: { input: 'x' } });
   eq([over.cost('claude-haiku-4-5', { input: 1e6 }), over.priceOf('bad')], [2, null], 'config override, bad rows ignored');
+
+  // Haiku 5.5 is priced by each call's prompt size; a model outside the table has no dollars.
+  const tiny = { input: 1e6, output: 1e6, cache_read: 1e6, cache_write_5m: 1e6, cache_write_1h: 1e6 };
+  eq(+pr.cost('claude-haiku-5-5', tiny).toFixed(4), 0.1 + 0.5 + 0.01 + 0.125 + 0.2, 'haiku 5.5 up to 100k');
+  eq(+pr.cost('claude-haiku-5-5 (>100k)', tiny).toFixed(4), 0.5 + 2.5 + 0.05 + 0.625 + 1, 'haiku 5.5 over 100k');
+  eq([pr.cost('claude-3-5-haiku-20241022', tiny), pr.cost('claude-3-7-sonnet', tiny), pr.cost('claude-haiku-5', tiny)], [null, null, null], 'unpriced models have no dollars');
+  const mem = new sqlite.DatabaseSync(':memory:');
+  mem.exec(`CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT, project TEXT, cwd TEXT, session_id TEXT, agent_id TEXT, agent_type TEXT,
+    agent_desc TEXT, custom_title TEXT, ai_title TEXT, first_prompt TEXT, first_ts TEXT, last_ts TEXT, turns INTEGER, account_uuid TEXT, missing INTEGER DEFAULT 0);
+    CREATE TABLE usage_daily(day TEXT, file_id INTEGER, model TEXT, account_uuid TEXT, calls INTEGER, input INTEGER, output INTEGER,
+    cache_read INTEGER, cache_write_5m INTEGER, cache_write_1h INTEGER, first_ts TEXT, last_ts TEXT);
+    INSERT INTO files(id, path, project, cwd, session_id, first_ts, last_ts) VALUES (1, 'f', 'p', '/w', '${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}', '2026-12-05T10:00:00Z', '2026-12-05T10:05:00Z');
+    INSERT INTO usage_daily VALUES ('2026-12-05', 1, 'claude-haiku-5-5', '', 1, 50000, 0, 40000, 0, 0, '', '');
+    INSERT INTO usage_daily VALUES ('2026-12-05', 1, 'claude-haiku-5-5 (>100k)', '', 1, 20000, 0, 90000, 0, 0, '', '');
+    INSERT INTO usage_daily VALUES ('2026-12-05', 1, 'claude-3-5-haiku-20241022', '', 1, 1000, 0, 0, 0, 0, '', '');`);
+  const tiers = usageReport(mem, { from: '2026-12-05', to: '2026-12-05' }, { pricer: pr, projectOf: () => null, accountName: () => null });
+  const hk = Object.fromEntries(tiers.models.map(m => [m.model, m]));
+  eq([hk['claude-haiku-5-5'].input, hk['claude-haiku-5-5 (>100k)'].input, hk['claude-haiku-5-5 (>100k)'].calls], [50000, 20000, 1], 'haiku 5.5 tiers are separate rows');
+  eq(+tiers.totals.cost.toFixed(6), +(50000 * 0.1 / 1e6 + 40000 * 0.01 / 1e6 + 20000 * 0.5 / 1e6 + 90000 * 0.05 / 1e6).toFixed(6), 'haiku 5.5 tiers priced per call');
+  eq(tiers.totals.unpricedTokens, 1000, 'an unpriced model counts tokens only');
 
   // PR state: nothing known until the lookup finishes, then cached.
   let runs = 0;

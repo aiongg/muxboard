@@ -292,7 +292,8 @@ days: tokens, output tokens, cache hit share and subagent share, tokens per day
 (by type or by model), and breakdowns by account, project, model and subagent
 type. Dollar figures are always labelled **API-equiv.**: the same tokens at
 Anthropic API list prices, not a bill, and subscription accounts are not billed
-that way. `usage.prices` in the config file overrides the price table.
+that way. A model missing from the price table (`lib/prices.mjs`) shows tokens
+only. `usage.prices` in the config file overrides the price table.
 
 ## Accounts
 

@@ -709,12 +709,39 @@ def write_calls(db, file_id, calls):
             " cache_write_1h=excluded.cache_write_1h, web_search=excluded.web_search, tools=excluded.tools",
             (file_id, rid, c["ts"], c["model"], c["account_uuid"], c["input"], c["output"], c["cache_read"],
              c["cache_write_5m"], c["cache_write_1h"], c["web_search"], json.dumps(tools, sort_keys=True) if tools else None))
+    rebuild_usage_daily(db, file_id)
+
+
+# Models priced by prompt size (input + cache read + cache writes of a call):
+# calls over the limit are summed under the model id plus the suffix, which
+# lib/prices.mjs has a row for.
+TIERS = (("claude-haiku-5-5", 100000, " (>100k)"),)
+
+
+def usage_model_expr():
+    whens = "".join(
+        f" WHEN model LIKE '{p}%' AND input + cache_read + cache_write_5m + cache_write_1h > {n} THEN '{suffix}'"
+        for p, n, suffix in TIERS)
+    return f"coalesce(model, '') || CASE{whens} ELSE '' END"
+
+
+def rebuild_usage_daily(db, file_id):
     db.execute("DELETE FROM usage_daily WHERE file_id=?", (file_id,))
     db.execute(
         "INSERT INTO usage_daily SELECT coalesce(date(ts, 'localtime'), substr(ts, 1, 10)), file_id,"
-        " coalesce(model, ''), coalesce(account_uuid, ''), count(*), sum(input), sum(output), sum(cache_read),"
+        f" {usage_model_expr()}, coalesce(account_uuid, ''), count(*), sum(input), sum(output), sum(cache_read),"
         " sum(cache_write_5m), sum(cache_write_1h), min(ts), max(ts)"
         " FROM calls WHERE file_id=? GROUP BY 1, 3, 4", (file_id,))
+
+
+def split_usage_tiers(db):
+    """One-off: files indexed before TIERS existed get their usage_daily rows split from their calls."""
+    if meta_get(db, "usage_tiers") == "1":
+        return
+    likes = " OR ".join(f"model LIKE '{p}%'" for p, _n, _s in TIERS)
+    for (fid,) in db.execute(f"SELECT DISTINCT file_id FROM calls WHERE {likes}").fetchall():
+        rebuild_usage_daily(db, fid)
+    meta_set(db, "usage_tiers", 1)
 
 
 def walk_transcripts(pats):
@@ -761,6 +788,7 @@ def cmd_update(args):
         db.execute("DELETE FROM files WHERE missing=0")
         meta_set(db, "parser_version", PARSER_VERSION)
     meta_set(db, "schema_version", SCHEMA_VERSION)
+    split_usage_tiers(db)
     db.commit()
     seen = set()
     changed = chunks = 0
