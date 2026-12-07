@@ -371,25 +371,31 @@ print(json.dumps({"hits": hits, "note": note}))`;
   const PROMPT = ['Run this command?', '  rm -rf build/', '❯ 1. Yes', '  2. Yes, and don’t ask again', '  3. No'];
   const sent = [];
   let screen = { status: 'attention', lines: PROMPT };
+  const aj = createJournal({ dir: null });
+  const T0 = Date.now() - 120_000;
+  await aj.record([{ name: 'acme-api', status: 'attention', cwd: join(d.home, 'projects', 'acme-api'), account: 'a', conversation: 'c1' }], T0);
+  const OCC = aj.lastOf('acme-api').t;
   const answerCtx = {
     ...ctx,
+    journal: aj,
     peek: async () => screen,
     pendingPrompt: async () => screen.lines.join('\n'),
     sendChoice: async (name, digit) => { sent.push([name, digit]); },
   };
+  const answerHandle = createRoutes(answerCtx);
   const post = async (path, body) => {
-    const handle = createRoutes(answerCtx);
+    const handle = answerHandle;
     const req = (async function* () { yield JSON.stringify(body); })();
     req.method = 'POST';
     let status = 0, out = '';
     await handle(req, { writeHead: s => { status = s; }, end: b => { out = b; } }, new URL(path, 'http://x'));
     return { status, body: JSON.parse(out) };
   };
-  const hash = promptHash(PROMPT.join('\n'));
+  const hash = promptHash(PROMPT.join('\n'), OCC);
   eq(parseOptions(PROMPT.join('\n')).map(o => o.n), [1, 2, 3], 'options are the numbered lines');
   eq(parseOptions('Steps:\n1. one\n2. two'), [], 'a numbered list without the cursor is not a dialog');
   eq(describePrompt(PROMPT.join('\n')).question, 'Run this command?\n  rm -rf build/', 'the question leaves out the options');
-  eq(promptHash(PROMPT.join('\n').replace('❯ 1.', '  1.').replace('  2.', '❯ 2.')), hash, 'moving the cursor keeps the hash');
+  eq(promptHash(PROMPT.join('\n').replace('❯ 1.', '  1.').replace('  2.', '❯ 2.'), OCC), hash, 'moving the cursor keeps the hash');
   const cards = (await caller(answerCtx)('/api/today')).body.needs;
   eq(cards.find(c => c.name === 'acme-api').promptHash, hash, 'the card carries the hash');
   eq(cards.find(c => c.name === 'acme-api').options.map(o => o.n), [1, 2, 3], 'the card carries the options');
@@ -402,11 +408,20 @@ print(json.dumps({"hits": hits, "note": note}))`;
   screen = { status: 'idle', lines: PROMPT };
   eq((await post(ans, { choice: 1, promptHash: hash })).status, 409, 'a session not in attention is refused');
   screen = { status: 'attention', lines: ['Proceed?', 'Type a name:'] };
-  eq((await post(ans, { choice: 1, promptHash: promptHash('Proceed?\nType a name:') })).status, 409, 'a prompt without numbers is refused');
+  eq((await post(ans, { choice: 1, promptHash: promptHash('Proceed?\nType a name:', OCC) })).status, 409, 'a prompt without numbers is refused');
   eq(sent, [], 'nothing was typed by any refusal');
   screen = { status: 'attention', lines: PROMPT };
   eq((await post(ans, { choice: 2, promptHash: hash })).body, { ok: true, choice: 2 }, 'a matching answer goes through');
   eq(sent, [['acme-api', '2']], 'exactly the chosen digit was typed');
+  eq((await post(ans, { choice: 2, promptHash: hash })).status, 409, 'a second answer to the same prompt is refused');
+  eq(sent.length, 1, 'the repeat typed nothing');
+  ok(promptHash(PROMPT.join('\n'), OCC + 1) !== hash, 'a later occurrence of identical text hashes differently');
+  ok(promptHash('Edit?\n  a\n❯ 1. Yes', OCC) !== promptHash('Edit?\n    a\n❯ 1. Yes', OCC), 'indentation changes the hash');
+  eq(parseOptions('❯ 1. one\n  2. two\n─────\n? for shortcuts'), [], 'a list typed into the input box is not a dialog');
+  eq(parseOptions('Pick one\n❯ 1. one\n  2. two\n? for shortcuts'), [], 'input-box chrome below the options is refused');
+  eq(parseOptions(['Pick', ...Array.from({ length: 12 }, (_, i) => `${i ? '  ' : '❯ '}${i + 1}. opt${i + 1}`)].join('\n')).length, 9, 'only options 1-9');
+  const aj2 = createJournal({ dir: null });
+  eq((await caller({ ...answerCtx, journal: aj2 })('/api/today')).body.needs.find(c => c.name === 'acme-api')?.promptHash ?? null, null, 'no answer is offered before the journal has seen the wait');
 
   // Quota: status-line files matched to accounts by config dir; stale ones hidden.
   const qdir = join(d.root, 'quota-check');
@@ -419,6 +434,7 @@ print(json.dumps({"hits": hits, "note": note}))`;
   qfile('a.json', d.accounts[0].configDir, nowMs - 60_000);
   qfile('b.json', d.accounts[1].configDir + '/', nowMs - 30 * 60_000);
   writeFileSync(join(qdir, 'junk.json'), '{not json');
+  spawnSync('mkfifo', [join(qdir, 'pipe.json')]);
   const accts = d.accounts.map(a => ({ name: a.name, configDir: a.configDir }));
   const q = quotaByAccount(qdir, accts, { home: d.home, now: nowMs });
   eq(Object.keys(q), [d.accounts[0].name], 'only the fresh, valid file counts');

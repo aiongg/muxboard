@@ -63,6 +63,7 @@ const SESSIONS = [
       '',
       '● Bash(./scripts/deploy.sh --env staging)',
       '  └ This overwrites everything currently in staging.',
+      ...Array.from({ length: 12 }, (_, i) => `  │ step ${i + 1}: sync bucket shard ${i + 1}`),
       '',
       'Do you want to proceed?',
       '❯ 1. Yes',

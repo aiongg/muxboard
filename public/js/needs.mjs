@@ -10,7 +10,7 @@ import { age, esc } from './util.mjs';
 export function needCard(n) {
   const acct = n.account && accountsShown() ? `<span class="badge acct">${esc(acctLabel(n.account))}</span>` : '';
   const proj = n.project && n.project.folder !== n.name ? `<a class="td-proj" href="#/p/${esc(encodeURIComponent(n.project.key))}">${esc(n.project.folder)}</a>` : '';
-  const lines = (n.prompt || '').split('\n').filter(l => l.trim()).slice(-8).join('\n');
+  const lines = (n.prompt || '').split('\n').filter(l => l.trim()).join('\n');
   const opts = n.promptHash && n.options?.length ? `<div class="td-opts">${n.options.map(o =>
     `<button type="button" class="btn td-opt" data-answer="${o.n}" data-session="${esc(n.name)}" data-hash="${esc(n.promptHash)}"><b>${o.n}</b> ${esc(o.label)}</button>`).join('')}</div>` : '';
   return `<div class="td-need" data-need="${esc(n.name)}">
@@ -21,6 +21,7 @@ export function needCard(n) {
       <a class="btn small td-open" href="#/live/${esc(encodeURIComponent(n.name))}">open</a>
     </div>
     ${lines ? `<pre class="td-prompt">${esc(lines)}</pre>` : ''}
+    ${n.promptTruncated && n.promptHash ? '<p class="td-trunc">prompt truncated — open to see all</p>' : ''}
     ${opts}
   </div>`;
 }

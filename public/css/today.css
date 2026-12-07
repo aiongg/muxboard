@@ -140,3 +140,4 @@ a.tl-bar::after { content: ''; position: absolute; inset: -6px -2px; }  /* a lar
 .q-sep { color: var(--muted); }
 .ns-q .q-win, .ns-chip.on .q-win { color: inherit; font-weight: 400; }
 .ns-q { font: 11.5px var(--mono); opacity: .85; }
+.td-trunc { margin: 0; font: 12px var(--mono); color: var(--amber); }
