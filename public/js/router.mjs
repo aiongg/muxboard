@@ -1,51 +1,84 @@
-// Hash routes. Only #/live and #/live/<name> exist; any other hash falls back to #/live,
-// and the old form #<name> redirects to #/live/<name>.
+// Hash routes: #/live and #/live/<name>, #/accounts, #/box, #/settings and
+// #/settings/<tab>. Any other hash falls back to #/live, and the old form
+// #<name> redirects to #/live/<name>.
 
 import { renderDetail, renderRows } from './live.mjs';
+import { showPage } from './shell.mjs';
 import { state } from './state.mjs';
 import { $, wide } from './util.mjs';
 
 const appEl = $('#app');
 
-// A parsed hash: page is always 'live' for now. legacy marks the old #<name>
-// form and fallback a route no page serves yet; both get rewritten to the
-// canonical hash.
+// A parsed hash. legacy marks the old #<name> form and fallback a route no
+// page serves yet; both get rewritten to the canonical hash.
 export function parseHash(hash = location.hash) {
   const h = hash.replace(/^#/, '');
   const decode = s => { try { return decodeURIComponent(s) || null; } catch { return null; } };
   if (!h) return { page: 'live', name: null };
   if (!h.startsWith('/')) return { page: 'live', name: decode(h), legacy: true };
   const [path] = h.split('?');
-  const [, page, name] = path.split('/');
-  if (page === 'live') return { page: 'live', name: name ? decode(name) : null };
+  const [, page, arg] = path.split('/');
+  if (page === 'live') return { page, name: arg ? decode(arg) : null };
+  if (page === 'accounts' || page === 'box') return { page, name: null };
+  if (page === 'settings') return { page, name: null, tab: arg ? decode(arg) : null };
   return { page: 'live', name: null, fallback: true };
 }
 
 const hashFor = name => name ? `#/live/${encodeURIComponent(name)}` : '#/live';
 
-// Selection drives the URL hash so a reload lands on the same session, and on
-// a phone the browser's back button returns to the list.
+function hashOf(route) {
+  if (route.page === 'live') return hashFor(route.name);
+  if (route.page === 'settings' && route.tab) return `#/settings/${encodeURIComponent(route.tab)}`;
+  return `#/${route.page}`;
+}
+
 export function nameFromHash() {
   return parseHash().name;
 }
 
+export let page = null;       // the page shown: 'live', 'accounts', 'box' or 'settings'
 export let selected = null;   // name of the session shown in the detail pane
+let lastLive = null;          // the session last shown, for the Live link on a desktop
 
+function apply(route) {
+  const entering = route.page !== page;
+  page = route.page;
+  selected = page === 'live' ? route.name : null;
+  if (selected) lastLive = selected;
+  appEl.dataset.page = page;
+  appEl.dataset.view = selected ? 'detail' : 'list';
+  showPage(route, entering);
+  if (state && page === 'live') { renderRows(); renderDetail(); }
+}
+
+// Selection drives the URL hash so a reload lands on the same session, and on
+// a phone the browser's back button returns to the list.
 export function select(name, { replace = false } = {}) {
-  selected = name;
   const url = hashFor(name);
   if (replace || wide.matches || name === nameFromHash()) history.replaceState({ s: name }, '', url);
   else history.pushState({ s: name, pushed: true }, '', url);
-  appEl.dataset.view = name ? 'detail' : 'list';
-  if (state) { renderRows(); renderDetail(); }
+  apply({ page: 'live', name });
+}
+
+// Goes to another page or tab; replace keeps it out of the history (a
+// settings tab switch).
+export function go(hash, { replace = false } = {}) {
+  const route = parseHash(hash);
+  const url = hashOf(route);
+  if (replace || url === location.hash) history.replaceState(history.state, '', url);
+  else history.pushState({ pushed: true }, '', url);
+  apply(route);
+}
+
+// Where the Live link leads: on a desktop, back to the session last shown.
+export function liveHash() {
+  return wide.matches && lastLive ? hashFor(lastLive) : '#/live';
 }
 
 window.addEventListener('popstate', () => {
   const route = parseHash();
-  if (route.legacy || route.fallback) history.replaceState(history.state, '', hashFor(route.name));
-  selected = route.name;
-  appEl.dataset.view = selected ? 'detail' : 'list';
-  if (state) { renderRows(); renderDetail(); }
+  if (route.legacy || route.fallback) history.replaceState(history.state, '', hashOf(route));
+  apply(route);
 });
 
 $('#backBtn').addEventListener('click', () => {
@@ -53,7 +86,9 @@ $('#backBtn').addEventListener('click', () => {
   else select(null, { replace: true });
 });
 
-// Canonicalises the first URL (redirecting the old #<name> form) and selects.
+// Canonicalises the first URL (redirecting the old #<name> form) and shows it.
 export function startRouter() {
-  select(nameFromHash(), { replace: true });
+  const route = parseHash();
+  history.replaceState({ s: route.name }, '', hashOf(route));
+  apply(route);
 }

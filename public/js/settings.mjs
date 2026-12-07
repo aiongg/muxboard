@@ -1,11 +1,15 @@
-// The settings sheet: folders, shortcuts, handoff, security tabs.
+// The settings page: folders, shortcuts, handoff and security tabs, and
+// diagnostics.
 
-import { renderAccountSettings } from './accounts.mjs';
 import { api, toast } from './api.mjs';
 import { sendRect } from './live.mjs';
-import { closeSheets, openSheet, renderChips, settingsSheet } from './sheets.mjs';
+import { go } from './router.mjs';
+import { renderChips } from './sheets.mjs';
 import { conf, poll, state } from './state.mjs';
 import { $, esc } from './util.mjs';
+
+const settingsPage = $('#pageSettings');
+const TABS = ['folders', 'shortcuts', 'handoff', 'security'];
 
 // Reflect auth state wherever it shows: the password section swaps between
 // "claim this instance" and "change or remove the existing password".
@@ -85,8 +89,11 @@ export async function saveConfig(next) {
   }
 }
 
+let renderedConfig = ''; // the config the lists and handoff form show
+
 function renderSettings() {
   const c = conf();
+  renderedConfig = JSON.stringify(c);
   $('#rootList').innerHTML = c.roots.map((r, i) => `
     <div class="setrow">
       <span class="setrow-main">${esc(r)}</span>
@@ -140,7 +147,7 @@ function showSettingsTab(name) {
     seg.classList.toggle('on', on);
     seg.setAttribute('aria-selected', String(on));
   }
-  for (const panel of settingsSheet.querySelectorAll('.panel')) {
+  for (const panel of settingsPage.querySelectorAll('.panel')) {
     panel.hidden = panel.dataset.panel !== name;
   }
 }
@@ -148,8 +155,8 @@ function showSettingsTab(name) {
 $('#segments').addEventListener('click', e => {
   const seg = e.target.closest('.seg');
   if (!seg) return;
-  showSettingsTab(seg.dataset.tab);
-  if (seg.dataset.tab === 'accounts') renderAccountSettings();
+  const tab = seg.dataset.tab;
+  go(tab === 'folders' ? '#/settings' : `#/settings/${tab}`, { replace: true });
 });
 
 function renderDiagnostics() {
@@ -160,21 +167,27 @@ function renderDiagnostics() {
     + ` · safe-bottom ${inset} · send ${Math.round(send.top)}–${Math.round(send.bottom)}`;
 }
 
-export function openSettings(tab = 'folders') {
-  renderSettings();
-  renderHandoffSettings();
-  renderAuth();
-  clearPasswordFields();
-  renderDiagnostics();
-  const available = !!state?.accounts?.available;
-  $('#segments [data-tab="accounts"]').hidden = !available;
-  if (tab === 'accounts' && !available) tab = 'folders';
-  showSettingsTab(tab);
-  if (tab === 'accounts') renderAccountSettings();
-  openSheet(settingsSheet);
+// Called by the router. entering is false for a tab switch within the page,
+// which keeps what is typed in the forms.
+export function openSettingsPage(tab, entering) {
+  if (entering) {
+    renderSettings();
+    renderHandoffSettings();
+    renderAuth();
+    clearPasswordFields();
+    renderDiagnostics();
+  }
+  showSettingsTab(TABS.includes(tab) ? tab : 'folders');
 }
 
-$('#settingsBtn').addEventListener('click', () => { closeSheets(); openSettings(); });
+// Called on every poll while the page shows: the lists follow config changes
+// made elsewhere, and the handoff form too unless it is being edited.
+export function refreshSettings() {
+  renderAuth();
+  if (JSON.stringify(conf()) === renderedConfig) return;
+  renderSettings();
+  if (!$('#whForm').contains(document.activeElement)) renderHandoffSettings();
+}
 
 $('#rootForm').addEventListener('submit', async e => {
   e.preventDefault();

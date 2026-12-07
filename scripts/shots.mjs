@@ -122,5 +122,5 @@ try {
 } finally {
   ws.close();
   proc.kill();
-  rmSync(profile, { recursive: true, force: true });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); // the killed browser may still be writing it
 }

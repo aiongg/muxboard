@@ -1,6 +1,7 @@
-// Entry point: registers the service worker, starts the router and the poll loop.
+// Entry point: registers the service worker, starts the shell, the router and the poll loop.
 
 import { startRouter } from './router.mjs';
+import { startShell } from './shell.mjs';
 import { poll } from './state.mjs';
 import { $ } from './util.mjs';
 
@@ -37,5 +38,6 @@ if ('serviceWorker' in navigator) {
   $('#shellVersion').textContent = 'no service worker';
 }
 
+startShell();
 startRouter();
 poll();
