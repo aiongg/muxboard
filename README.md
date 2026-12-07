@@ -221,6 +221,13 @@ Each hit has a ref (`SESSION:CHUNK`, or `AGENT_ID:CHUNK` for a subagent);
 that session; six characters of the id are enough. `--json` prints hits as
 JSON.
 
+In the server, `GET /api/search` runs the keyword search directly on the index
+and, with `mode=hybrid`, asks a helper process (`embed.py serve`) for the
+merged ranking. The helper loads the model on the first such query (about
+13 s) and answers later ones in about 0.2 s; it holds about 2 GB while it
+runs and exits after 10 minutes without queries (`MUXBOARD_SEARCH_IDLE` sets
+the seconds). When it can't answer, the server returns keyword hits and says so.
+
 **Embeddings.** `muxboard history embed` computes a vector for each piece with
 [EmbeddingGemma](https://huggingface.co/google/embeddinggemma-2) on the CPU.
 The first pass is slow: about a CPU-day for 70,000 pieces. Later runs embed

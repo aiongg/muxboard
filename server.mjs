@@ -2300,6 +2300,9 @@ const controlServer = createServer(async (req, res) => {
       res.writeHead(204);
       return res.end();
     }
+    if (req.method === 'POST' && path === '/search') {
+      return json(res, 200, await historyRoutes.cliSearch(await readBody(req)));
+    }
     if (req.method === 'POST' && path === '/new') {
       const body = await readBody(req);
       await allowedCaller(body.pane);

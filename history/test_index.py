@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Behaviour test for history/index.py: what gets indexed, redaction,
 incremental reads, a slimmed rewrite, the exclude list, the embedding queue,
-hybrid rank fusion (with a stand-in for the model), per-call usage and file
+hybrid rank fusion and the `embed.py serve` helper (with a stand-in for the model), per-call usage and file
 facts, the schema 1 migration, and embed.py's orphan guard.
 
     python3 history/test_index.py
@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -253,6 +254,90 @@ try:
     with contextlib.redirect_stdout(out):
         ti.cmd_stats(None)
     assert "4 API requests, 2 accounts" in out.getvalue(), out.getvalue()
+
+    # `embed.py serve`: JSON lines in and out with a stand-in model, similar
+    # chunks from stored vectors, idle exit, exit when stdin closes and when the
+    # parent process is gone.
+    import numpy as np  # noqa: E402
+    standin = os.path.join(tmp, "standin.py")
+    with open(standin, "w") as f:
+        f.write(
+            "import re, sys, zlib\nimport numpy as np\nsys.path.insert(0, %r)\nimport embed, index as ti\n"
+            "def vec(text):\n    v = np.zeros(ti.EMBED_DIM, dtype=np.float32)\n"
+            "    for w in re.findall(r'\\w+', text.lower()):\n        v[zlib.crc32(w.encode()) %% ti.EMBED_DIM] += 1\n"
+            "    return v / (np.linalg.norm(v) or 1)\n"
+            "def encode(model, texts, batch=1):\n    return np.stack([vec(t) for t in texts])\n"
+            "def run():\n    embed.MIN_AVAILABLE_GB = 0\n    embed.load_model = lambda: object()\n"
+            "    embed.encode = encode\n    sys.exit(embed.main(['serve']))\n" % HERE)
+    sys.path.insert(0, tmp)
+    import standin  # noqa: E402
+    for cid, h, text in db.execute("SELECT id, hash, text FROM chunks").fetchall():
+        db.execute("INSERT OR REPLACE INTO embeddings VALUES (?,?,?,?)",
+                   (h, ti.EMBED_MODEL, ti.EMBED_DIM, standin.vec(text).tobytes()))
+    db.commit()
+    serve_cmd = [sys.executable, "-c", "import sys; sys.path.insert(0, %r); import standin; standin.run()" % tmp]
+
+    def spawn(**env):
+        return subprocess.Popen(serve_cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, env={**os.environ, **env})
+
+    def ask(p, **req):
+        p.stdin.write(json.dumps(req) + "\n")
+        p.stdin.flush()
+        return json.loads(p.stdout.readline())
+
+    def gone(pid, wait=8):
+        for _ in range(wait * 10):
+            try:
+                with open(f"/proc/{pid}/stat") as f:
+                    if f.read().rsplit(")", 1)[1].split()[0] == "Z":
+                        return True
+            except (FileNotFoundError, ProcessLookupError):
+                return True
+            time.sleep(0.1)
+        return False
+
+    p = spawn()
+    try:
+        assert ask(p, id=1, op="ping") == {"id": 1, "pid": p.pid, "loaded": False}
+        r = ask(p, id=2, op="search", query="quokka", mode="hybrid", limit=5)
+        assert r["id"] == 2 and r["mode"] == "hybrid" and r["hits"][0]["ref"].startswith("abc123def:"), r
+        assert ask(p, id=3, op="ping")["loaded"] is True
+        assert ask(p, id=4, op="search", query="quokka", main_only=True, mode="hybrid")["hits"][0]["agent_id"] is None
+        assert ask(p, id=5, op="search", query="quokka", cwds=[])["hits"] == []
+        assert "error" in ask(p, id=6, op="search", query='"unterminated', mode="hybrid")
+        assert "error" in ask(p, id=7, op="nope")
+        sim = ask(p, id=8, op="similar", ref=SID + ":0", limit=5)
+        assert sim["hits"] and all(h["session_id"] != SID for h in sim["hits"]), sim
+        assert "error" in ask(p, id=9, op="similar", ref=SID + ":999")
+        p.stdin.close()
+        assert p.wait(timeout=8) == 0, "helper must exit when stdin closes"
+    finally:
+        p.kill()
+    p = spawn(MUXBOARD_SEARCH_IDLE="1")
+    try:
+        ask(p, id=1, op="ping")
+        assert gone(p.pid, 6), "helper must exit when idle"
+    finally:
+        p.kill()
+    # The parent dies while the test still holds the helper's stdin open, so only the parent check can end it.
+    fifo = os.path.join(tmp, "helper-stdin")
+    os.mkfifo(fifo)
+    hold = os.open(fifo, os.O_RDWR)
+    try:
+        os.write(hold, b'{"id":1,"op":"ping"}\n')
+        mid = subprocess.run(
+            [sys.executable, "-c",
+             "import os, subprocess, sys\np = subprocess.Popen(sys.argv[2:], stdin=open(sys.argv[1], 'rb'), stdout=subprocess.PIPE)\n"
+             "p.stdout.readline()\nprint(p.pid, flush=True)\nos._exit(0)", fifo, *serve_cmd],
+            capture_output=True, text=True, env={**os.environ, "MUXBOARD_SEARCH_IDLE": "600"},
+            timeout=30)
+        pid = int(mid.stdout.split()[0])
+        assert gone(pid), "helper must exit when its parent dies"
+    finally:
+        os.close(hold)
+    db.execute("DELETE FROM embeddings")
+    db.commit()
 
     # A schema 1 index after the parser bump: columns and tables added, every
     # file re-read, chunk text unchanged, vectors kept.
