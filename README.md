@@ -200,6 +200,13 @@ sessions, plus each subagent's brief and its text replies, in pieces of about
 output and compaction summaries are left out, so search for words someone said
 in the conversation, not for file contents or command output.
 
+**Usage and session facts.** The same pass records the token usage of every
+API request (input, output, cache reads and writes, web searches, tool calls),
+the Claude account, git branch, linked pull requests, the conversation a
+`/clear` continued from, and compactions. None of it enters the searchable
+text. `muxboard history stats` shows the number of requests and the dates they
+span.
+
 **Search modes.** `--mode fts` is keyword search (SQLite FTS5 with stemming):
 instant, and right for identifiers, file names and error messages. All words
 must appear; with no such piece it falls back to any of them and says so.
