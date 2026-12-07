@@ -399,11 +399,16 @@ createServer(async (req, res) => {
     if (s) s.account = activeAccount;
     return send(res, 200, { name: s?.name, account: activeAccount, path: 'continue', tokens: 42000, sent: false });
   }
+  // The conversation a session runs, which the move sheet offers to resume.
+  const convOf = pathname.match(/^\/api\/sessions\/([^/]+)\/conversation$/);
+  if (convOf && req.method === 'GET') {
+    return send(res, 200, { conversation: history.running[decodeURIComponent(convOf[1])] ?? null });
+  }
   // Restart, which the list's drag between account groups also uses: another
-  // account means a new conversation, like the real server.
+  // account carries the conversation over as asked (resume, restore or new).
   const restart = pathname.match(/^\/api\/sessions\/([^/]+)\/restart$/);
   if (restart && req.method === 'POST') {
-    const { account } = await readJson(req);
+    const { account, carry } = await readJson(req);
     const s = SESSIONS.find(x => x.name === decodeURIComponent(restart[1]));
     if (!s) return send(res, 404, { error: 'no such session' });
     if (s.status !== 'idle' && s.status !== 'background') return send(res, 409, { error: `session is ${s.status} — restart it when it is idle` });
@@ -411,7 +416,7 @@ createServer(async (req, res) => {
     if (moved) s.account = account;
     s.status = 'idle';
     s.ageMinutes = 0;
-    return send(res, 200, { name: s.name, account: s.account, resumed: !moved, uuid: moved ? '3f2a9c1e-demo' : null });
+    return send(res, 200, { name: s.name, account: s.account, resumed: !moved || carry === 'resume', restored: moved && carry === 'restore', uuid: moved ? '3f2a9c1e-demo' : null });
   }
   if (await historyRoutes(req, res, url)) return;
   if (pathname.startsWith('/api/')) return send(res, 200, { ok: true, demo: true });

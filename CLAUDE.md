@@ -118,7 +118,9 @@ transcript exists. In another account `carry` decides: `resume` (the move
 sheet's default) resumes the same uuid, `restore` starts fresh and sends the
 rollover command with the uuid once `waitForPrompt()` sees an empty input box
 (the same path as `startSession()`), and `new` (the default, and the CLI's
-unless `--resume`) starts a new conversation with nothing sent.
+unless `--resume`) starts a new conversation with nothing sent. The move sheet learns the session's
+conversation from `GET /api/sessions/<name>/conversation` (not part of the polled
+state, because it reads files).
 A failed relaunch is retried once in the old account. `rollover()` (fresh)
 sends `/clear` and then the rollover command with the old transcript UUID.
 `POST /api/sessions` (`startSession()`) accepts `account`, `effort` and

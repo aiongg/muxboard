@@ -27,12 +27,12 @@ const minTokens = () => conf().warmHandoff?.minTokens ?? 200000;
 function drawMove() {
   const t = moveTarget;
   const opts = [];
-  if (t.conversation) opts.push(['resume', 'Resume this conversation']);
+  if (t.conversation || t.loading) opts.push(['resume', 'Resume this conversation']);
   if (t.conversation && t.ctx !== null && t.ctx >= minTokens()) opts.push(['restore', 'Fresh + restore']);
   opts.push(['new', 'Start a new conversation']);
   $('#moveHow').innerHTML = opts.map(([k, label]) =>
     `<button type="button" class="seg${t.carry === k ? ' on' : ''}" data-carry="${k}">${label}</button>`).join('');
-  $('#moveHint').textContent = !t.conversation ? 'This session has no saved conversation to carry over.'
+  $('#moveHint').textContent = t.loading ? '' : !t.conversation ? 'This session has no saved conversation to carry over.'
     : t.ctx !== null && t.ctx >= minTokens()
       ? `This conversation holds ${fmtTokens(t.ctx)} tokens of context. Resuming reads all of it at full price once; fresh + restore starts empty and loads only what the restore command picks.`
       : t.carry === 'new' ? 'Nothing is sent; the old conversation stays in History.' : 'The new account reads the context once at full price.';
@@ -46,21 +46,27 @@ export function askMove(name, account) {
     return toast(`${name} is ${s.status === 'working' ? 'working' : 'waiting for you'} — move it when it is idle`, true);
   }
   const killJobs = s.status === 'background';
-  const conversation = s.conversation || null;
-  moveTarget = { name, account, killJobs, conversation, ctx: null, carry: conversation ? 'resume' : 'new' };
+  moveTarget = { name, account, killJobs, conversation: null, ctx: null, carry: 'resume', loading: true };
   $('#moveName').textContent = name;
   $('#moveText').innerHTML = `to <b>${esc(acctLabel(account))}</b>.` +
     (killJobs ? ' Its background shells and agents are killed.' : '');
   $('#moveGo').textContent = killJobs ? 'kill jobs and move' : 'move';
   drawMove();
   openSheet(moveSheet);
-  if (!conversation) return;
   const n = ++moveSeq;
-  api(`/api/conversations/${encodeURIComponent(conversation)}`, { timeout: 15000 }).then(c => {
-    if (n !== moveSeq || !moveTarget) return;
-    moveTarget.ctx = c.context?.length ? c.context.at(-1)[1] : 0;
+  const mine = moveTarget;
+  api(`/api/sessions/${encodeURIComponent(name)}/conversation`, { timeout: 15000 }).then(async r => {
+    if (n !== moveSeq || mine !== moveTarget || !r.conversation) return;
+    mine.conversation = r.conversation;
+    const c = await api(`/api/conversations/${encodeURIComponent(r.conversation)}`, { timeout: 15000 });
+    if (n !== moveSeq || mine !== moveTarget) return;
+    mine.ctx = c.context?.length ? c.context.at(-1)[1] : 0;
+  }).catch(() => {}).finally(() => {
+    if (n !== moveSeq || mine !== moveTarget) return;
+    mine.loading = false;
+    if (!mine.conversation) mine.carry = 'new';
     drawMove();
-  }).catch(() => {});
+  });
 }
 
 $('#moveHow').addEventListener('click', e => {

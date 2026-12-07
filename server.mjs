@@ -1946,6 +1946,11 @@ const server = createServer(async (req, res) => {
         await sendKeys(name, await readBody(req));
         return json(res, 200, { ok: true });
       }
+      if (req.method === 'GET' && sub === '/conversation') {
+        const s = (await listSessions()).sessions.find(x => x.name === name);
+        if (!s) throw httpError(404, 'no such session');
+        return json(res, 200, { conversation: conversationOf(s) ?? null });
+      }
       if (req.method === 'POST' && sub === '/rollover') {
         return json(res, 200, await rollover(name));
       }
