@@ -597,6 +597,8 @@ WorkingDirectory=%h/muxboard
 # don't run your shell's profile (nvm/fnm/volta installs are not on PATH here).
 ExecStart=/usr/bin/node %h/muxboard/server.mjs
 Environment=PORT=8800
+# Hybrid search runs uv; add its folder (and claude's) if they are not in /usr/bin.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Restart=always
 # Critical: Muxboard spawns tmux, so the tmux server may live in this unit's
 # cgroup. Without this, restarting Muxboard kills every Claude session on the box.
